@@ -19,7 +19,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val app = application as FreeNerfApp
         val container = app.container
-        app.updateManager.checkAutomaticallyIfEnabled(container.settings.value.autoCheckForUpdates)
+        app.updateManager.checkForUpdatesOnLaunch(container.settings.value.autoCheckForUpdates)
         setContent {
             val settings by container.settings.collectAsStateWithLifecycle()
             FreeNerfTheme(settings = settings) {

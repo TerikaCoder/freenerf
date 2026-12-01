@@ -1,6 +1,8 @@
 package dev.freenerf.app.update
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UpdateVersionTest {
@@ -14,5 +16,12 @@ class UpdateVersionTest {
     @Test
     fun comparesNumericSegmentsRatherThanLexically() {
         assertEquals(1, compareReleaseVersions("1.3.10", "1.3.9"))
+    }
+
+    @Test
+    fun deferredUpdatesAreCheckedOnNextLaunchEvenWithoutAutomaticChecks() {
+        assertTrue(shouldCheckForUpdatesOnLaunch(false, true))
+        assertFalse(shouldCheckForUpdatesOnLaunch(false, false))
+        assertTrue(shouldCheckForUpdatesOnLaunch(true, false))
     }
 }

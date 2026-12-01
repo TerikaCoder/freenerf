@@ -95,6 +95,7 @@ object SettingsJson {
             amoledBlack = current.amoledBlack,
             drawerNavigation = current.drawerNavigation,
             themeContrast = current.themeContrast,
+            launcherIcon = current.launcherIcon,
             sshEnabled = current.sshEnabled,
             sshHost = current.sshHost,
             sshPort = current.sshPort,

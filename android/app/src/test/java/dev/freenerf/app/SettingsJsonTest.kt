@@ -106,4 +106,15 @@ class SettingsJsonTest {
         )
         assertEquals("ssh", settings.workspaceMode)
     }
+
+    @Test
+    fun keepsLauncherIconWhenImportingProviderSettings() {
+        val current = AppSettings(launcherIcon = "violet")
+        val (settings, _) = SettingsJson.parseConfig(
+            JSONObject("""{"provider":"freellmapi"}"""),
+            current,
+        )
+        assertEquals("violet", settings.launcherIcon)
+        assertEquals(AppSettings.THEME_ACCENTS, AppSettings.LAUNCHER_ICONS)
+    }
 }

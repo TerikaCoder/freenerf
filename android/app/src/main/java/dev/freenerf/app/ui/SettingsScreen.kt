@@ -122,6 +122,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.freenerf.app.AppContainer
 import dev.freenerf.app.BuildConfig
+import dev.freenerf.app.LauncherIconManager
 import dev.freenerf.app.R
 import dev.freenerf.app.data.AppSettings
 import dev.freenerf.app.storage.StorageAccess
@@ -172,12 +173,12 @@ private data class GitHubAboutInfo(
     val ownerProfileUrl: String,
     val ownerAvatarUrl: String,
     val contributors: List<GitHubContributor>,
-    val latestRelease: GitHubReleaseDetails,
+    val installedRelease: GitHubReleaseDetails,
 )
 
 private val SETTINGS_CATEGORIES = listOf(
     SettingsCategory("General", "Temperature, tokens, system prompt", Icons.Filled.Tune),
-    SettingsCategory("Appearance", "Theme Studio, palette, contrast", Icons.Filled.Palette),
+    SettingsCategory("Appearance", "Theme Studio, app icon, palette", Icons.Filled.Palette),
     SettingsCategory("Providers", "API keys, endpoint and provider", Icons.Filled.Cloud),
     SettingsCategory("Models", "Browse every model", Icons.Filled.Search),
     SettingsCategory("Permissions", "What the agent may do", Icons.Filled.Lock),
@@ -303,7 +304,7 @@ fun SettingsScreen(
                     stateHolder.SaveableStateProvider("settings-$destination") {
                         when (destination) {
                             0 -> GeneralTab(settings, updateManager, ::apply)
-                            1 -> AppearanceTab(settings, ::apply)
+                            1 -> AppearanceTab(settings, ::apply, ::notify)
                             2 -> ProvidersTab(container, settings, ::apply, ::notify)
                             3 -> ModelsTab(container, settings, ::apply, ::notify)
                             4 -> PermissionsTab(settings, ::apply)
@@ -315,7 +316,7 @@ fun SettingsScreen(
                                 apply = ::apply,
                             )
                             6 -> SshTab(container, settings, ::apply, ::notify)
-                            else -> AboutTab(container)
+                            else -> AboutTab(container, updateManager)
                         }
                     }
                 }
@@ -640,6 +641,26 @@ private fun GeneralTab(
                 },
             )
             HorizontalDivider()
+            updateState.availableRelease?.let { release ->
+                Text(
+                    "FreeNerf ${release.version} is available",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    release.changelog,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(
+                    onClick = updateManager::startDownload,
+                    enabled = !updateState.downloading,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Download and install ${release.version}")
+                }
+                HorizontalDivider()
+            }
             OutlinedButton(
                 onClick = { updateManager.checkForUpdates() },
                 enabled = !updateState.checking && !updateState.downloading,
@@ -678,7 +699,44 @@ private fun GeneralTab(
 // ----------------------------------------------------------------------
 
 @Composable
-private fun AppearanceTab(settings: AppSettings, apply: (AppSettings, String?) -> Unit) {
+private fun AppearanceTab(
+    settings: AppSettings,
+    apply: (AppSettings, String?) -> Unit,
+    notify: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val customIconPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { imageUri ->
+        if (imageUri != null) {
+            scope.launch {
+                val requested = try {
+                    val icon = withContext(Dispatchers.IO) {
+                        LauncherIconManager.createCustomShortcutIcon(context, imageUri)
+                    }
+                    try {
+                        LauncherIconManager.requestCustomShortcut(context, icon)
+                    } finally {
+                        icon.recycle()
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    notify("Could not apply the custom icon: ${error.message ?: "Unknown error"}")
+                    return@launch
+                }
+                notify(
+                    if (requested) {
+                        "Confirm the FreeNerf shortcut on your home screen."
+                    } else {
+                        "The launcher did not accept the custom icon shortcut."
+                    },
+                )
+            }
+        }
+    }
+
     ScrollPage {
         SettingCard("Theme Studio") {
             Text(
@@ -799,6 +857,101 @@ private fun AppearanceTab(settings: AppSettings, apply: (AppSettings, String?) -
                         )
                     }
                 }
+            }
+        }
+
+        SettingCard("App icon") {
+            Text(
+                "Choose a launcher icon using one of FreeNerf's theme colours. " +
+                    "The lightning mark stays in every preset.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.standard),
+            ) {
+                AppSettings.LAUNCHER_ICONS.forEach { accent ->
+                    val iconResource = when (accent) {
+                        "violet" -> R.drawable.ic_launcher_violet
+                        "ocean" -> R.drawable.ic_launcher_ocean
+                        "amber" -> R.drawable.ic_launcher_amber
+                        "rose" -> R.drawable.ic_launcher_rose
+                        "graphite" -> R.drawable.ic_launcher_graphite
+                        else -> R.drawable.ic_launcher
+                    }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(64.dp)
+                                .clip(CircleShape)
+                                .border(
+                                    width = if (settings.launcherIcon == accent) 3.dp else 1.dp,
+                                    color = if (settings.launcherIcon == accent) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    },
+                                    shape = CircleShape,
+                                )
+                                .clickable(role = Role.RadioButton) {
+                                    try {
+                                        LauncherIconManager.applyPreset(context, accent)
+                                        apply(
+                                            settings.copy(launcherIcon = accent),
+                                            "${AppSettings.accentLabel(accent)} app icon applied",
+                                        )
+                                    } catch (error: Exception) {
+                                        notify(
+                                            "Could not change the app icon: " +
+                                                (error.message ?: "Unknown error"),
+                                        )
+                                    }
+                                }
+                        ) {
+                            Image(
+                                painter = painterResource(iconResource),
+                                contentDescription =
+                                    "${AppSettings.accentLabel(accent)} lightning app icon" +
+                                        if (settings.launcherIcon == accent) ", selected" else "",
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Text(
+                            AppSettings.accentLabel(accent),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (settings.launcherIcon == accent) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                }
+            }
+            Text(
+                "Your launcher may take a moment to refresh the app-drawer icon.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        SettingCard("Custom home-screen icon") {
+            Text(
+                "Choose an image to use behind the FreeNerf lightning mark. Android will " +
+                    "ask before adding a FreeNerf shortcut to your home screen. Android " +
+                    "doesn't allow apps to replace their app-drawer icon with an uploaded image.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+                onClick = { customIconPicker.launch("image/*") },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Choose image and add shortcut")
             }
         }
 
@@ -1908,13 +2061,17 @@ private fun SshTab(
 // ----------------------------------------------------------------------
 
 @Composable
-private fun AboutTab(container: AppContainer) {
+private fun AboutTab(container: AppContainer, updateManager: UpdateManager) {
     var info by remember { mutableStateOf<JSONObject?>(null) }
     var github by remember { mutableStateOf<GitHubAboutInfo?>(null) }
     var githubError by remember { mutableStateOf<String?>(null) }
+    val updateState by updateManager.state.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
 
     LaunchedEffect(Unit) {
+        if (updateState.availableRelease == null && !updateState.checking) {
+            updateManager.checkForUpdates()
+        }
         info = container.appInfo()
         try {
             github = fetchGitHubAboutInfo()
@@ -1969,11 +2126,38 @@ private fun AboutTab(container: AppContainer) {
             }
         }
 
-        SettingCard("Latest release") {
-            val release = github?.latestRelease
+        updateState.availableRelease?.let { release ->
+            SettingCard("Update available") {
+                Text(
+                    "${release.title} · ${release.tag}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    release.changelog,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(
+                    onClick = updateManager::startDownload,
+                    enabled = !updateState.downloading,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Download and install ${release.version}")
+                }
+                TextButton(onClick = { uriHandler.openUri(release.releaseUrl) }) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
+                    Spacer(Modifier.size(8.dp))
+                    Text("View update release")
+                }
+            }
+        }
+
+        SettingCard("Version changelog · ${BuildConfig.VERSION_NAME}") {
+            val release = github?.installedRelease
             if (release == null) {
                 Text(
-                    githubError ?: "Loading release notes…",
+                    githubError ?: "Loading installed version release notes…",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (githubError != null) MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1992,7 +2176,7 @@ private fun AboutTab(container: AppContainer) {
                 TextButton(onClick = { uriHandler.openUri(release.url) }) {
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
                     Spacer(Modifier.size(8.dp))
-                    Text("View release and full changelog")
+                    Text("View installed version release")
                 }
             }
         }
@@ -2153,7 +2337,9 @@ private suspend fun fetchGitHubAboutInfo(): GitHubAboutInfo = coroutineScope {
         readGitHubArray("$GITHUB_API_ROOT/repos/IAmTerika/freenerf/contributors?per_page=100")
     }
     val release = async(Dispatchers.IO) {
-        readGitHubObject("$GITHUB_API_ROOT/repos/IAmTerika/freenerf/releases/latest")
+        readGitHubObject(
+            "$GITHUB_API_ROOT/repos/IAmTerika/freenerf/releases/tags/v${BuildConfig.VERSION_NAME}",
+        )
     }
 
     val repositoryJson = repository.await()
@@ -2194,7 +2380,7 @@ private suspend fun fetchGitHubAboutInfo(): GitHubAboutInfo = coroutineScope {
             .takeIf { it.startsWith("https://avatars.githubusercontent.com/") }
             .orEmpty(),
         contributors = contributorList,
-        latestRelease = GitHubReleaseDetails(
+        installedRelease = GitHubReleaseDetails(
             tag = releaseJson.optString("tag_name"),
             title = releaseJson.optString("name").ifBlank { "FreeNerf release" },
             changelog = releaseJson.optString("body")

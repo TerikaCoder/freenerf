@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="light dark" />
   <meta name="theme-color" content="#F7FBF6" />
-  <title>Freenerf · Material You</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232E7D4F'/%3E%3Cpath d='M18 22l10 10-10 10' fill='none' stroke='white' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M34 42h12' stroke='white' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <meta name="description" content="Meet FreeNerf, an open-source AI coding agent that plans coding work, uses project tools, and verifies changes." />
+  <title>FreeNerf · AI coding agent</title>
+  <link rel="icon" href="assets/freenerf-mark.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -23,9 +24,13 @@
     <!-- Navigation rail: medium and larger windows -->
     <nav class="nav-rail" aria-label="Primary">
       <div class="nav-rail__brand" aria-hidden="true">
-        <span class="ms">terminal</span>
+        <img src="assets/freenerf-mark.svg" alt="" />
       </div>
-      <button class="md-nav-item" data-screen="chat" aria-current="page">
+      <button class="md-nav-item" data-screen="home" aria-current="page">
+        <span class="md-nav-item__indicator"><span class="ms" aria-hidden="true">home</span></span>
+        <span class="md-nav-item__label">Home</span>
+      </button>
+      <button class="md-nav-item" data-screen="chat">
         <span class="md-nav-item__indicator"><span class="ms" aria-hidden="true">forum</span></span>
         <span class="md-nav-item__label">Chat</span>
       </button>
@@ -44,15 +49,95 @@
     </nav>
 
     <main class="main" id="main">
+      <!-- HOME -->
+      <section class="screen screen--home" id="screen-home" aria-labelledby="home-title">
+        <div class="screen__scroll home-scroll">
+          <div class="home__inner">
+            <header class="home-wordmark">
+              <img src="assets/freenerf-mark.svg" alt="" />
+              <span>FreeNerf</span>
+              <span class="md-chip md-chip--assist">Open source</span>
+            </header>
+
+            <section class="home-hero">
+              <div class="home-hero__copy">
+                <p class="home-eyebrow md-label-large"><span class="ms" aria-hidden="true">terminal</span> Your coding agent</p>
+                <h1 id="home-title">From a task to a tested change.</h1>
+                <p class="md-body-large">FreeNerf plans coding work, uses real project tools, checks its changes, and tells you what happened — with your workspace in control.</p>
+                <div class="home-hero__actions">
+                  <button class="md-filled-btn" data-go="chat"><span class="ms" aria-hidden="true">chat</span>Try chat preview</button>
+                  <a class="md-outlined-btn" href="https://github.com/IAmTerika/freenerf/releases/latest"><span class="ms" aria-hidden="true">download</span>Get the Android app</a>
+                </div>
+                <p class="home-hero__fineprint md-body-small">This static website does not run AI or online coding. Use the Android app or terminal for a working agent.</p>
+              </div>
+              <div class="home-preview" aria-label="FreeNerf agent capabilities">
+                <div class="home-preview__top">
+                  <span class="home-preview__icon ms" aria-hidden="true">bolt</span>
+                  <div><strong>FreeNerf agent</strong><span class="md-label-small">A clear loop from plan to verification</span></div>
+                </div>
+                <div class="home-preview__step"><span class="home-preview__number">1</span><span><strong>Understand</strong><small>Inspect the project and task</small></span><span class="ms" aria-hidden="true">search</span></div>
+                <div class="home-preview__step"><span class="home-preview__number">2</span><span><strong>Make changes</strong><small>Work within your chosen workspace</small></span><span class="ms" aria-hidden="true">edit</span></div>
+                <div class="home-preview__step"><span class="home-preview__number">3</span><span><strong>Verify</strong><small>Run checks and report the result</small></span><span class="ms" aria-hidden="true">fact_check</span></div>
+                <div class="home-preview__status"><span class="status-dot status-dot--offline" aria-hidden="true"></span> No agent connected to this preview</div>
+              </div>
+            </section>
+
+            <section class="home-features" aria-label="FreeNerf features">
+              <article class="home-feature md-card">
+                <span class="home-feature__icon ms" aria-hidden="true">checklist</span>
+                <h2 class="md-title-large">Work, not just chat</h2>
+                <p class="md-body-medium">Break tasks into steps, use coding tools, and verify outcomes instead of claiming work that was never done.</p>
+              </article>
+              <article class="home-feature md-card">
+                <span class="home-feature__icon ms" aria-hidden="true">folder_managed</span>
+                <h2 class="md-title-large">Your workspace, your boundary</h2>
+                <p class="md-body-medium">The agent works inside a project workspace you choose. Changes and tool activity stay visible and permission-controlled.</p>
+              </article>
+              <article class="home-feature md-card">
+                <span class="home-feature__icon ms" aria-hidden="true">devices</span>
+                <h2 class="md-title-large">Choose how to use it</h2>
+                <p class="md-body-medium">Run FreeNerf in the terminal or use the Android app. This web page introduces the project; it is not an agent runtime.</p>
+              </article>
+            </section>
+
+            <section class="home-connect">
+              <div>
+                <p class="home-eyebrow md-label-large"><span class="ms" aria-hidden="true">lan</span> Want to build online?</p>
+                <h2 class="md-headline-small">A browser needs a secure bridge to your project.</h2>
+                <p class="md-body-medium">A static website cannot open SSH connections or access your files, and this preview does not yet include a remote-gateway client. Online chat/build would require a separately hosted, trusted FreeNerf gateway plus an authenticated web integration. This preview does not collect SSH passwords or keys.</p>
+              </div>
+              <button class="md-tonal-btn" data-go="settings"><span class="ms" aria-hidden="true">settings</span>Connection details</button>
+            </section>
+
+            <section class="web-preview-notice" aria-labelledby="web-preview-title">
+              <span class="web-preview-notice__icon ms" aria-hidden="true">info</span>
+              <div>
+                <span class="md-chip md-chip--assist">Preview only</span>
+                <h2 class="md-title-large" id="web-preview-title">The web AI agent isn't online yet</h2>
+                <p class="md-body-medium">I don't currently have the budget to run the secure servers an online AI agent and account system would need. This website is an interface preview: it cannot run AI coding tasks, create accounts, connect to a workspace, or store API keys and SSH credentials. Please don't enter secrets here.</p>
+              </div>
+            </section>
+
+            <footer class="home-footer">
+              <span class="md-body-small">FreeNerf · open-source AI coding agent</span>
+              <div>
+                <a href="https://github.com/IAmTerika/freenerf">GitHub repository</a>
+                <a href="https://github.com/IAmTerika/freenerf/releases/latest">Releases</a>
+              </div>
+            </footer>
+          </div>
+        </div>
+      </section>
+
       <!-- CHAT -->
       <section class="screen screen--chat" id="screen-chat" aria-labelledby="chat-title">
         <header class="top-bar" id="chat-bar">
           <div class="top-bar__row">
             <div class="top-bar__titles">
-              <h1 class="top-bar__title md-title-large" id="chat-title">Fix the failing parser test</h1>
+              <h1 class="top-bar__title md-title-large" id="chat-title">New chat</h1>
               <p class="top-bar__sub md-label-medium" id="chat-sub">
-                <span class="status-dot" aria-hidden="true"></span>
-                <span id="chat-sub-text">Responding · projects/api</span>
+                <span class="status-dot status-dot--offline" aria-hidden="true"></span>
+                <span id="chat-sub-text">Agent not connected · browser preview</span>
               </p>
             </div>
             <button class="md-icon-btn" data-go="sessions" aria-label="Session history">
@@ -70,8 +155,8 @@
 
         <div class="composer">
           <div class="composer__meta screen__inner">
-            <span class="md-label-small" id="usage">in 8 412 · out 1 905 · total 10 317</span>
-            <span class="md-label-small composer__mode">NORMAL</span>
+            <span class="md-label-small" id="usage">Offline preview · no model is connected</span>
+            <span class="md-label-small composer__mode">PREVIEW</span>
           </div>
           <div class="composer__inner screen__inner">
             <div class="composer__field">
@@ -79,12 +164,9 @@
                 <span class="ms" aria-hidden="true">attach_file</span>
               </button>
               <label class="sr-only" for="prompt">Describe a task</label>
-              <textarea id="prompt" rows="1" placeholder="Describe a task…" autocomplete="off"></textarea>
+              <textarea id="prompt" rows="1" placeholder="Try a message…" autocomplete="off"></textarea>
               <button class="md-fab md-fab--small" id="send-btn" aria-label="Send">
                 <span class="ms" aria-hidden="true">arrow_upward</span>
-              </button>
-              <button class="md-fab md-fab--small md-fab--tonal" id="stop-btn" aria-label="Stop" hidden>
-                <span class="ms" aria-hidden="true">stop</span>
               </button>
             </div>
           </div>
@@ -136,89 +218,193 @@
       <section class="screen screen--settings" id="screen-settings" aria-labelledby="settings-title" hidden>
         <header class="top-bar top-bar--settings" id="settings-bar">
           <div class="top-bar__row">
-            <h1 class="top-bar__title md-title-large" id="settings-title">Settings</h1>
-            <button class="md-icon-btn" id="settings-about" aria-label="About Freenerf">
-              <span class="ms" aria-hidden="true">info</span>
+            <button class="md-icon-btn settings-back" id="settings-back" aria-label="Back to settings menu" hidden>
+              <span class="ms" aria-hidden="true">arrow_back</span>
             </button>
+            <h1 class="top-bar__title md-title-large" id="settings-title">Settings</h1>
           </div>
-          <div class="md-tabs" role="tablist" aria-label="Settings sections">
-            <button class="md-tab" role="tab" id="tab-general" aria-controls="panel-general" aria-selected="true" data-tab="general">General</button>
-            <button class="md-tab" role="tab" id="tab-appearance" aria-controls="panel-appearance" aria-selected="false" tabindex="-1" data-tab="appearance">Appearance</button>
-            <button class="md-tab" role="tab" id="tab-providers" aria-controls="panel-providers" aria-selected="false" tabindex="-1" data-tab="providers">Providers</button>
-            <button class="md-tab" role="tab" id="tab-models" aria-controls="panel-models" aria-selected="false" tabindex="-1" data-tab="models">Models</button>
-            <button class="md-tab" role="tab" id="tab-permissions" aria-controls="panel-permissions" aria-selected="false" tabindex="-1" data-tab="permissions">Permissions</button>
-            <button class="md-tab" role="tab" id="tab-about" aria-controls="panel-about" aria-selected="false" tabindex="-1" data-tab="about">About</button>
-          </div>
+          <p class="settings-bar__summary md-label-medium" id="settings-summary">Make FreeNerf work the way you do</p>
         </header>
 
         <div class="screen__scroll" id="settings-scroll">
           <div class="screen__inner settings-panels" id="settings-panels">
+            <section class="settings-home" id="settings-home">
+              <div class="settings-home__hero">
+                <span class="settings-home__hero-icon ms" aria-hidden="true">tune</span>
+                <div>
+                  <h2 class="md-title-large">Your AI workspace</h2>
+                  <p class="md-body-medium">Personalize FreeNerf and choose how it should work.</p>
+                  <span class="settings-home__status md-label-small"><span class="status-dot status-dot--offline"></span> Web preview · no agent connected</span>
+                </div>
+              </div>
+              <h2 class="settings-home__section md-label-large">Preferences</h2>
+              <div class="settings-category-list">
+                <button class="settings-category" type="button" data-category="general">
+                  <span class="settings-category__icon ms" aria-hidden="true">tune</span><span><strong>General</strong><small>Generation, custom instructions, updates</small></span><span class="ms" aria-hidden="true">chevron_right</span>
+                </button>
+                <button class="settings-category" type="button" data-category="appearance">
+                  <span class="settings-category__icon ms" aria-hidden="true">palette</span><span><strong>Appearance</strong><small>Theme Studio, palette, contrast</small></span><span class="ms" aria-hidden="true">chevron_right</span>
+                </button>
+                <button class="settings-category" type="button" data-category="providers">
+                  <span class="settings-category__icon ms" aria-hidden="true">cloud</span><span><strong>Providers</strong><small>Provider, API endpoint and key status</small></span><span class="ms" aria-hidden="true">chevron_right</span>
+                </button>
+                <button class="settings-category" type="button" data-category="models">
+                  <span class="settings-category__icon ms" aria-hidden="true">search</span><span><strong>Models</strong><small>Model selection and catalog</small></span><span class="ms" aria-hidden="true">chevron_right</span>
+                </button>
+                <button class="settings-category" type="button" data-category="permissions">
+                  <span class="settings-category__icon ms" aria-hidden="true">lock</span><span><strong>Permissions</strong><small>What the agent may do</small></span><span class="ms" aria-hidden="true">chevron_right</span>
+                </button>
+                <button class="settings-category" type="button" data-category="workspace">
+                  <span class="settings-category__icon ms" aria-hidden="true">folder_open</span><span><strong>Workspace</strong><small>Project folder and boundaries</small></span><span class="ms" aria-hidden="true">chevron_right</span>
+                </button>
+                <button class="settings-category" type="button" data-category="ssh">
+                  <span class="settings-category__icon ms" aria-hidden="true">terminal</span><span><strong>SSH</strong><small>Remote host and workspace setup</small></span><span class="ms" aria-hidden="true">chevron_right</span>
+                </button>
+                <button class="settings-category" type="button" data-category="about">
+                  <span class="settings-category__icon ms" aria-hidden="true">info</span><span><strong>About</strong><small>Version, releases, contributors, privacy</small></span><span class="ms" aria-hidden="true">chevron_right</span>
+                </button>
+              </div>
+            </section>
+
             <!-- General -->
-            <section class="settings-panel" id="panel-general" role="tabpanel" aria-labelledby="tab-general" data-panel="general">
+            <section class="settings-panel" id="panel-general" data-panel="general" hidden>
+              <div class="settings-group settings-form">
+                <h2 class="settings-group__title md-label-large">Generation</h2>
+                <label class="preview-field"><span>Temperature <output id="temperature-value">0.20</output></span><input id="temperature" type="range" min="0" max="2" step="0.05" value="0.2" /></label>
+                <div class="preview-field-row">
+                  <label class="preview-field"><span>Max tokens</span><input id="max-tokens" type="number" min="1" max="32768" value="4096" /></label>
+                  <label class="preview-field"><span>Max steps</span><input id="max-steps" type="number" min="1" max="100" value="25" /></label>
+                </div>
+                <label class="preview-field"><span>Extra system instructions</span><textarea id="custom-prompt" rows="4" placeholder="Add your own instructions…"></textarea></label>
+                <p class="settings-inline-note md-body-small">Draft only: held in this page's memory, not saved, sent to a model, or shared with other visitors. It disappears when this tab closes.</p>
+                <button class="md-filled-btn settings-save" type="button" id="save-general"><span class="ms" aria-hidden="true">check</span>Save in this tab</button>
+              </div>
               <div class="settings-group">
+                <h2 class="settings-group__title md-label-large">Behaviour</h2>
+                <label class="md-list-item md-list-item--two-line">
+                  <span class="md-list-item__text"><span class="md-list-item__headline md-body-large">Stream responses</span><span class="md-list-item__support md-body-medium">Preview preference only; there is no connected model.</span></span>
+                  <span class="md-switch"><input id="streaming" type="checkbox" checked /><span class="md-switch__track"></span></span>
+                </label>
+              </div>
+              <div class="settings-group">
+                <h2 class="settings-group__title md-label-large">App updates</h2>
+                <div class="settings-list-row"><span><strong>Auto update</strong><small>Android app updates are managed by the Android app.</small></span><span class="md-chip md-chip--assist">Android only</span></div>
+                <a class="md-outlined-btn settings-out-link" href="https://github.com/IAmTerika/freenerf/releases/latest"><span class="ms" aria-hidden="true">system_update</span>View latest release</a>
+              </div>
+              <div class="settings-group settings-form">
+                <h2 class="settings-group__title md-label-large">Privacy controls</h2>
+                <p class="settings-inline-note md-body-small">Clear this tab's temporary conversations and configuration drafts. Your appearance theme is kept.</p>
+                <button class="md-outlined-btn settings-save" type="button" id="clear-preview-data"><span class="ms" aria-hidden="true">delete_sweep</span>Clear drafts and chat</button>
+              </div>
+              <p class="settings-note md-body-medium">These controls are a local interface preview. They do not change a running agent. No preference other than the visual theme is persisted.</p>
+            </section>
+
+            <!-- Providers -->
+            <section class="settings-panel" id="panel-providers" data-panel="providers" hidden>
+              <div class="settings-group settings-form">
                 <h2 class="settings-group__title md-label-large">Provider</h2>
-                <div class="md-list-item md-list-item--two-line">
-                  <span class="md-list-item__icon ms" aria-hidden="true">smart_toy</span>
-                  <span class="md-list-item__text">
-                    <span class="md-list-item__headline md-body-large">OpenRouter</span>
-                    <span class="md-list-item__support md-body-medium">openai/gpt-4o-mini · streaming on</span>
-                  </span>
-                  <span class="md-list-item__trailing md-label-large">Change</span>
-                </div>
-                <div class="md-divider"></div>
-                <div class="md-list-item md-list-item--two-line">
-                  <span class="md-list-item__icon ms" aria-hidden="true">shield</span>
-                  <span class="md-list-item__text">
-                    <span class="md-list-item__headline md-body-large">Permission mode</span>
-                    <span class="md-list-item__support md-body-medium">NORMAL · writes and shell commands ask first</span>
-                  </span>
-                  <span class="md-list-item__trailing md-label-large">Normal</span>
-                </div>
-                <div class="md-divider"></div>
+                <label class="preview-field"><span>AI provider</span>
+                  <select id="provider-select">
+                    <option value="openrouter">OpenRouter</option>
+                    <option value="gemini">Google Gemini</option>
+                    <option value="freellmapi">FreeLLMAPI</option>
+                    <option value="openai-compatible">OpenAI-compatible</option>
+                  </select>
+                </label>
+                <p class="settings-inline-note md-body-small" id="provider-status">Selected for this tab only. No provider requests are made.</p>
+              </div>
+              <div class="settings-group settings-form">
+                <h2 class="settings-group__title md-label-large">API key</h2>
+                <div class="credential-warning"><span class="ms" aria-hidden="true">shield_lock</span><p class="md-body-medium">API keys are not accepted or stored by this public website. Android protects keys with the device's Android Keystore. A web version needs a private authenticated backend or a browser-specific secure design before it can safely use keys.</p></div>
+                <label class="preview-field"><span>API key</span><input type="password" value="" placeholder="Unavailable in web preview" disabled autocomplete="off" /></label>
+                <p class="settings-inline-note md-body-small">Never paste a key into chat, a URL, or browser storage. Nothing typed here is sent to GitHub or another provider.</p>
+              </div>
+              <div class="settings-group settings-form">
+                <h2 class="settings-group__title md-label-large">Custom endpoint</h2>
+                <label class="preview-field"><span>Base URL (optional)</span><input id="provider-url" type="url" placeholder="https://api.example.com/v1" autocomplete="off" /></label>
+                <p class="settings-inline-note md-body-small">Endpoint draft stays in this tab only and is not contacted or saved.</p>
+                <button class="md-outlined-btn settings-save" type="button" id="save-provider">Save draft in this tab</button>
+              </div>
+            </section>
+
+            <!-- Models -->
+            <section class="settings-panel" id="panel-models" data-panel="models" hidden>
+              <div class="settings-group settings-form">
+                <h2 class="settings-group__title md-label-large">Selected model</h2>
+                <label class="preview-field"><span>Model ID</span><input id="model-id" type="text" value="openai/gpt-4o-mini" autocomplete="off" /></label>
+                <p class="settings-inline-note md-body-small">Model selection is a local preview only. The live catalog requires a configured provider and agent runtime.</p>
+                <a class="md-outlined-btn settings-out-link" href="https://github.com/IAmTerika/freenerf/releases/latest"><span class="ms" aria-hidden="true">open_in_new</span>Configure models in Android</a>
+              </div>
+            </section>
+
+            <!-- Permissions -->
+            <section class="settings-panel" id="panel-permissions" data-panel="permissions" hidden>
+              <div class="settings-group settings-form">
+                <h2 class="settings-group__title md-label-large">Permission mode</h2>
+                <label class="preview-field"><span>Policy</span><select id="permission-mode"><option value="denied">DENIED · Read only</option><option value="normal" selected>NORMAL · Ask first</option><option value="full">FULL · Allow tools</option></select></label>
+                <div class="permission-description" id="permission-description">Reads run freely. Writes, shell, SSH, and network tools require approval.</div>
+              </div>
+              <div class="credential-warning"><span class="ms" aria-hidden="true">info</span><p class="md-body-medium">This policy is only a preview. No tools can run here, so no permission mode is enforced. In the Android app, policy is checked in the runtime at the tool-execution boundary.</p></div>
+            </section>
+
+            <!-- Workspace -->
+            <section class="settings-panel" id="panel-workspace" data-panel="workspace" hidden>
+              <div class="settings-group">
+                <h2 class="settings-group__title md-label-large">Workspace</h2>
                 <div class="md-list-item md-list-item--two-line">
                   <span class="md-list-item__icon ms" aria-hidden="true">folder_open</span>
                   <span class="md-list-item__text">
                     <span class="md-list-item__headline md-body-large">Workspace</span>
-                    <span class="md-list-item__support md-body-medium">projects/api · the only directory the agent may edit</span>
+                    <span class="md-list-item__support md-body-medium">None · this browser has no project directory</span>
                   </span>
-                  <span class="md-list-item__trailing md-label-large">Change</span>
+                  <span class="md-list-item__trailing md-label-large">Not available</span>
                 </div>
               </div>
 
               <div class="settings-group">
-                <h2 class="settings-group__title md-label-large">Behaviour</h2>
-                <label class="md-list-item md-list-item--two-line">
-                  <span class="md-list-item__text">
-                    <span class="md-list-item__headline md-body-large">Stream replies</span>
-                    <span class="md-list-item__support md-body-medium">Show tokens as the agent writes</span>
-                  </span>
-                  <span class="md-switch"><input type="checkbox" checked /><span class="md-switch__track"></span></span>
-                </label>
-                <div class="md-divider"></div>
-                <label class="md-list-item md-list-item--two-line">
-                  <span class="md-list-item__text">
-                    <span class="md-list-item__headline md-body-large">Verify changes</span>
-                    <span class="md-list-item__support md-body-medium">Run the project's checks before finishing</span>
-                  </span>
-                  <span class="md-switch"><input type="checkbox" checked /><span class="md-switch__track"></span></span>
-                </label>
-                <div class="md-divider"></div>
-                <label class="md-list-item md-list-item--two-line">
-                  <span class="md-list-item__text">
-                    <span class="md-list-item__headline md-body-large">Confirm destructive actions</span>
-                    <span class="md-list-item__support md-body-medium">Always ask before delete, overwrite or shell</span>
-                  </span>
-                  <span class="md-switch"><input type="checkbox" /><span class="md-switch__track"></span></span>
-                </label>
+                <h2 class="settings-group__title md-label-large">Online workspace setup</h2>
+                <div class="remote-setup">
+                  <span class="remote-setup__icon ms" aria-hidden="true">cloud_off</span>
+                  <div>
+                    <h3 class="md-title-medium">No remote agent is connected</h3>
+                    <p class="md-body-medium">This GitHub Pages site is static and has no remote-gateway integration. A browser cannot open SSH or safely run FreeNerf against a server by itself. Supporting online coding would require a trusted FreeNerf gateway beside your project and a separately implemented, authenticated HTTPS/WebSocket client.</p>
+                  </div>
+                </div>
+                <div class="remote-setup__actions">
+                  <a class="md-outlined-btn" href="https://github.com/IAmTerika/freenerf/blob/main/docs/ARCHITECTURE.md">FreeNerf runtime architecture <span class="ms" aria-hidden="true">open_in_new</span></a>
+                  <a class="md-text-btn" href="https://github.com/IAmTerika/freenerf/releases/latest">Use the Android app</a>
+                </div>
               </div>
+              <a class="md-outlined-btn settings-out-link" href="https://github.com/IAmTerika/freenerf/blob/main/docs/WORKSPACES.md"><span class="ms" aria-hidden="true">description</span>Workspace documentation</a>
+            </section>
 
-              <div class="settings-note md-body-medium">
-                Settings are stored per device. Sessions, tasks and backups stay inside the workspace.
+            <!-- SSH -->
+            <section class="settings-panel" id="panel-ssh" data-panel="ssh" hidden>
+              <div class="settings-group settings-form">
+                <h2 class="settings-group__title md-label-large">Remote host</h2>
+                <label class="ssh-enabled-row"><span><strong>Use SSH workspace</strong><small>Expose remote file and command tools to the agent.</small></span><span class="md-switch"><input id="ssh-enabled" type="checkbox" disabled /><span class="md-switch__track"></span></span></label>
+                <div class="preview-field-row">
+                  <label class="preview-field"><span>Host</span><input id="ssh-host" type="text" placeholder="server.example.com" autocomplete="off" /></label>
+                  <label class="preview-field preview-field--port"><span>Port</span><input id="ssh-port" type="number" min="1" max="65535" value="22" /></label>
+                </div>
+                <label class="preview-field"><span>User</span><input id="ssh-user" type="text" placeholder="your-server-user" autocomplete="off" /></label>
+                <label class="preview-field"><span>Remote workspace directory</span><input id="ssh-directory" type="text" placeholder="/home/user/project" autocomplete="off" /></label>
+                <p class="settings-inline-note md-body-small">These non-secret fields are a draft held in this tab only. No SSH connection is made and no values are saved.</p>
+              </div>
+              <div class="settings-group settings-form">
+                <h2 class="settings-group__title md-label-large">Authentication</h2>
+                <div class="credential-warning"><span class="ms" aria-hidden="true">key_off</span><p class="md-body-medium">This preview intentionally has no password, private-key, or passphrase input. FreeNerf Android stores SSH secrets using Android Keystore; a web client would need a secure, authenticated gateway before accepting credentials.</p></div>
+                <button class="md-filled-btn settings-save" type="button" disabled><span class="ms" aria-hidden="true">wifi_find</span>Test connection · unavailable</button>
+              </div>
+              <div class="settings-group settings-form">
+                <h2 class="settings-group__title md-label-large">SSH tools and access</h2>
+                <p class="settings-inline-note md-body-medium">When connected in the Android app, SSH provides remote command execution, file read/write, and directory listing. Commands remain subject to the selected permission policy. Never expose an SSH gateway directly to the public internet without authentication and access controls.</p>
+                <a class="md-outlined-btn settings-out-link" href="https://github.com/IAmTerika/freenerf/blob/main/docs/ANDROID.md"><span class="ms" aria-hidden="true">open_in_new</span>Android SSH setup</a>
               </div>
             </section>
 
             <!-- Appearance / Theme Studio -->
-            <section class="settings-panel" id="panel-appearance" role="tabpanel" aria-labelledby="tab-appearance" data-panel="appearance" hidden>
+            <section class="settings-panel" id="panel-appearance" data-panel="appearance" hidden>
               <div class="settings-group">
                 <h2 class="settings-group__title md-label-large">Theme Studio</h2>
                 <div class="settings-row">
@@ -304,165 +490,43 @@
               </div>
             </section>
 
-            <!-- Providers -->
-            <section class="settings-panel" id="panel-providers" role="tabpanel" aria-labelledby="tab-providers" data-panel="providers" hidden>
-              <div class="settings-group">
-                <h2 class="settings-group__title md-label-large">API keys</h2>
-                <div class="md-list-item md-list-item--two-line">
-                  <span class="md-list-item__icon ms" aria-hidden="true">smart_toy</span>
-                  <span class="md-list-item__text">
-                    <span class="md-list-item__headline md-body-large">OpenRouter</span>
-                    <span class="md-list-item__support md-body-medium">openrouter.ai/api/v1 · key stored in the Android Keystore</span>
-                  </span>
-                  <span class="md-chip md-chip--assist"><span class="ms" aria-hidden="true">check</span>Configured</span>
-                </div>
-                <div class="md-divider"></div>
-                <div class="md-list-item md-list-item--two-line">
-                  <span class="md-list-item__icon ms" aria-hidden="true">auto_awesome</span>
-                  <span class="md-list-item__text">
-                    <span class="md-list-item__headline md-body-large">Google Gemini</span>
-                    <span class="md-list-item__support md-body-medium">generativelanguage.googleapis.com</span>
-                  </span>
-                  <span class="md-chip md-chip--assist" data-add-key="Gemini"><span class="ms" aria-hidden="true">add</span>Add key</span>
-                </div>
-                <div class="md-divider"></div>
-                <div class="md-list-item md-list-item--two-line">
-                  <span class="md-list-item__icon ms" aria-hidden="true">bolt</span>
-                  <span class="md-list-item__text">
-                    <span class="md-list-item__headline md-body-large">FreeLLMAPI</span>
-                    <span class="md-list-item__support md-body-medium">freellmapi.com/v1 · also powers image generation</span>
-                  </span>
-                  <span class="md-chip md-chip--assist" data-add-key="FreeLLMAPI"><span class="ms" aria-hidden="true">add</span>Add key</span>
-                </div>
-                <div class="md-divider"></div>
-                <div class="md-list-item md-list-item--two-line">
-                  <span class="md-list-item__icon ms" aria-hidden="true">code</span>
-                  <span class="md-list-item__text">
-                    <span class="md-list-item__headline md-body-large">OpenAI-compatible</span>
-                    <span class="md-list-item__support md-body-medium">Any endpoint that speaks the chat completions API</span>
-                  </span>
-                  <span class="md-chip md-chip--assist" data-add-key="OpenAI-compatible"><span class="ms" aria-hidden="true">add</span>Base URL</span>
-                </div>
-              </div>
-              <div class="settings-note md-body-medium">
-                Keys never reach the UI layer after entry. DENIED, NORMAL and FULL are enforced below the interface, at the tool-execution boundary.
-              </div>
-            </section>
-
-            <!-- Models -->
-            <section class="settings-panel" id="panel-models" role="tabpanel" aria-labelledby="tab-models" data-panel="models" hidden>
-              <div class="settings-group">
-                <h2 class="settings-group__title md-label-large">OpenRouter catalog</h2>
-                <label class="md-list-item md-list-item--two-line model-option">
-                  <input type="radio" name="model" value="openai/gpt-4o-mini" checked />
-                  <span class="md-radio" aria-hidden="true"></span>
-                  <span class="md-list-item__text">
-                    <span class="md-list-item__headline md-body-large">openai/gpt-4o-mini</span>
-                    <span class="md-list-item__support md-body-medium">Fast · tool calling · streaming</span>
-                  </span>
-                </label>
-                <div class="md-divider"></div>
-                <label class="md-list-item md-list-item--two-line model-option">
-                  <input type="radio" name="model" value="deepseek/deepseek-chat" />
-                  <span class="md-radio" aria-hidden="true"></span>
-                  <span class="md-list-item__text">
-                    <span class="md-list-item__headline md-body-large">deepseek/deepseek-chat</span>
-                    <span class="md-list-item__support md-body-medium">Long context · economical</span>
-                  </span>
-                </label>
-                <div class="md-divider"></div>
-                <label class="md-list-item md-list-item--two-line model-option">
-                  <input type="radio" name="model" value="google/gemini-2.5-flash" />
-                  <span class="md-radio" aria-hidden="true"></span>
-                  <span class="md-list-item__text">
-                    <span class="md-list-item__headline md-body-large">google/gemini-2.5-flash</span>
-                    <span class="md-list-item__support md-body-medium">Multimodal · image understanding</span>
-                  </span>
-                </label>
-                <div class="md-divider"></div>
-                <label class="md-list-item md-list-item--two-line model-option">
-                  <input type="radio" name="model" value="qwen/qwen3-coder" />
-                  <span class="md-radio" aria-hidden="true"></span>
-                  <span class="md-list-item__text">
-                    <span class="md-list-item__headline md-body-large">qwen/qwen3-coder</span>
-                    <span class="md-list-item__support md-body-medium">Code-tuned · large context</span>
-                  </span>
-                </label>
-              </div>
-              <div class="settings-note md-body-medium" id="model-note">
-                Current model: openai/gpt-4o-mini. The catalog loads live from the active provider.
-              </div>
-            </section>
-
-            <!-- Permissions -->
-            <section class="settings-panel" id="panel-permissions" role="tabpanel" aria-labelledby="tab-permissions" data-panel="permissions" hidden>
-              <div class="settings-group">
-                <h2 class="settings-group__title md-label-large">Permission mode</h2>
-                <label class="md-list-item md-list-item--two-line model-option">
-                  <input type="radio" name="permission" value="DENIED" />
-                  <span class="md-radio" aria-hidden="true"></span>
-                  <span class="md-list-item__text">
-                    <span class="md-list-item__headline md-body-large">DENIED</span>
-                    <span class="md-list-item__support md-body-medium">Reads only. Every write, shell command and network call is refused.</span>
-                  </span>
-                </label>
-                <div class="md-divider"></div>
-                <label class="md-list-item md-list-item--two-line model-option">
-                  <input type="radio" name="permission" value="NORMAL" checked />
-                  <span class="md-radio" aria-hidden="true"></span>
-                  <span class="md-list-item__text">
-                    <span class="md-list-item__headline md-body-large">NORMAL</span>
-                    <span class="md-list-item__support md-body-medium">Writes and commands ask for approval in a dialog.</span>
-                  </span>
-                </label>
-                <div class="md-divider"></div>
-                <label class="md-list-item md-list-item--two-line model-option">
-                  <input type="radio" name="permission" value="FULL" />
-                  <span class="md-radio" aria-hidden="true"></span>
-                  <span class="md-list-item__text">
-                    <span class="md-list-item__headline md-body-large">FULL</span>
-                    <span class="md-list-item__support md-body-medium">Minimum friction, still checked by the hard safety layer.</span>
-                  </span>
-                </label>
-              </div>
-              <div class="settings-note md-body-medium">
-                The policy is enforced where tools execute, not in the interface, so a model cannot talk its way past it.
-              </div>
-            </section>
-
             <!-- About -->
-            <section class="settings-panel" id="panel-about" role="tabpanel" aria-labelledby="tab-about" data-panel="about" hidden>
+            <section class="settings-panel" id="panel-about" data-panel="about" hidden>
               <div class="about-hero">
-                <span class="about-mark ms" aria-hidden="true">terminal</span>
-                <div>
-                  <h2 class="md-headline-small">Freenerf</h2>
-                  <p class="md-body-medium">An autonomous coding agent that plans, acts, verifies and reports honestly.</p>
-                </div>
+                <img class="about-mark" src="assets/freenerf-mark.svg" alt="" />
+                <h2 class="md-headline-small">FreeNerf</h2>
+                <span class="about-version md-label-medium" id="about-version">WEB PREVIEW</span>
+                <p class="md-body-medium" id="about-description">An autonomous, multi-provider AI coding agent that plans tasks, uses tools, and verifies its work across Android, Termux, Linux and macOS.</p>
               </div>
-              <div class="settings-group">
-                <div class="md-list-item md-list-item--two-line">
-                  <span class="md-list-item__text">
-                    <span class="md-list-item__headline md-body-large">Version</span>
-                    <span class="md-list-item__support md-body-medium">1.0.0 · Material You shell</span>
-                  </span>
-                </div>
-                <div class="md-divider"></div>
-                <div class="md-list-item md-list-item--two-line">
-                  <span class="md-list-item__text">
-                    <span class="md-list-item__headline md-body-large">Runtime</span>
-                    <span class="md-list-item__support md-body-medium">Rust agent core · 22 tools · 4 providers</span>
-                  </span>
-                </div>
-                <div class="md-divider"></div>
-                <div class="md-list-item md-list-item--two-line">
-                  <span class="md-list-item__text">
-                    <span class="md-list-item__headline md-body-large">Design system</span>
-                    <span class="md-list-item__support md-body-medium">Material Design 3 · Roboto Flex · tonal surfaces</span>
-                  </span>
-                </div>
+              <div class="settings-group about-release">
+                <h2 class="settings-group__title md-label-large">Latest release</h2>
+                <p class="about-release__title md-title-medium" id="about-release-title">Loading release details…</p>
+                <p class="about-release__body md-body-medium" id="about-release-body"></p>
+                <a class="md-outlined-btn settings-out-link" id="about-release-link" href="https://github.com/IAmTerika/freenerf/releases/latest"><span class="ms" aria-hidden="true">download</span>View release and full changelog</a>
+              </div>
+              <div class="settings-group about-project">
+                <h2 class="settings-group__title md-label-large">Project on GitHub</h2>
+                <a class="about-profile" id="about-owner-link" href="https://github.com/IAmTerika">
+                  <img id="about-owner-avatar" src="https://github.com/IAmTerika.png?size=96" alt="" loading="lazy" />
+                  <span><strong id="about-owner-name">@IAmTerika</strong><small>Repository owner</small></span><span class="ms" aria-hidden="true">open_in_new</span>
+                </a>
+                <a class="about-profile" href="https://github.com/TerikaCoder">
+                  <img src="https://github.com/TerikaCoder.png?size=96" alt="" loading="lazy" />
+                  <span><strong>@TerikaCoder</strong><small>Project creator</small></span><span class="ms" aria-hidden="true">open_in_new</span>
+                </a>
+                <a class="md-outlined-btn settings-out-link" id="about-repo-link" href="https://github.com/IAmTerika/freenerf"><span class="ms" aria-hidden="true">code</span><span id="about-repo-label">Open FreeNerf repository</span></a>
+              </div>
+              <div class="settings-group about-contributors">
+                <div class="about-section-heading"><h2 class="settings-group__title md-label-large">Contributors</h2><span class="about-section-heading__actions"><span class="md-label-medium" id="about-contributor-count"></span><button class="md-icon-btn" type="button" id="about-retry" aria-label="Refresh GitHub project details"><span class="ms" aria-hidden="true">refresh</span></button></span></div>
+                <p class="about-loading md-body-small" id="about-contributors-status" aria-live="polite">Loading public contributor list…</p>
+                <div class="about-contributor-list" id="about-contributors"></div>
+              </div>
+              <div class="settings-group about-provider-list">
+                <h2 class="settings-group__title md-label-large">Supported providers</h2>
+                <div class="about-provider-chips"><span>OpenRouter</span><span>Google Gemini</span><span>FreeLLMAPI</span><span>OpenAI-compatible</span></div>
               </div>
               <div class="settings-note md-body-medium">
-                The workspace is the boundary. Files, backups and sessions stay inside it; nothing is edited outside without an explicit import.
+                <strong>Privacy:</strong> this public preview has no login or shared user database. Provider selection, custom instructions, SSH drafts, and chat stay in this tab's memory and are never saved or sent to a model. API keys and SSH secrets are not accepted here. Anyone with access to this same open tab can see its drafts, so do not use it on a shared device; use “Clear drafts and chat” before handing it over. The appearance theme is stored in this browser profile. GitHub About data is public repository metadata only.
               </div>
             </section>
           </div>
@@ -470,40 +534,13 @@
       </section>
     </main>
 
-    <!-- Supporting pane: expanded windows only -->
-    <aside class="support-pane" aria-label="Task details">
-      <section class="md-card md-card--filled plan-card">
-        <div class="plan-card__head">
-          <h2 class="md-title-medium">Plan</h2>
-          <span class="md-label-medium plan-card__count">3 of 5</span>
-        </div>
-        <div class="md-linear-progress" role="progressbar" aria-valuemin="0" aria-valuemax="5" aria-valuenow="3">
-          <div class="md-linear-progress__bar" style="width:60%"></div>
-        </div>
-        <ol class="plan-list">
-          <li class="plan-step is-done"><span class="ms" aria-hidden="true">check</span>Inspect the parser</li>
-          <li class="plan-step is-done"><span class="ms" aria-hidden="true">check</span>Reproduce the failure</li>
-          <li class="plan-step is-done"><span class="ms" aria-hidden="true">check</span>Patch the array branch</li>
-          <li class="plan-step is-active"><span class="ms" aria-hidden="true">progress_activity</span>Run the test suite</li>
-          <li class="plan-step"><span class="ms" aria-hidden="true">radio_button_unchecked</span>Summarize the change</li>
-        </ol>
-      </section>
-
-      <section class="activity-card">
-        <h2 class="md-title-small">Activity</h2>
-        <ul class="activity-list">
-          <li><span class="ms is-done" aria-hidden="true">check_circle</span><span class="activity-name">run_tests</span><span class="activity-time">4.2 s</span></li>
-          <li><span class="ms is-done" aria-hidden="true">check_circle</span><span class="activity-name">read_file</span><span class="activity-time">0.3 s</span></li>
-          <li><span class="ms is-done" aria-hidden="true">check_circle</span><span class="activity-name">edit_file</span><span class="activity-time">0.2 s</span></li>
-          <li><span class="ms is-waiting" aria-hidden="true">pending</span><span class="activity-name">run_shell</span><span class="activity-time">waiting</span></li>
-        </ul>
-      </section>
-      <p class="support-note md-body-small">Tool results are checked below the UI. Destructive actions stop at the permission broker until you answer.</p>
-    </aside>
-
     <!-- Navigation bar: compact windows -->
     <nav class="bottom-bar" aria-label="Primary">
-      <button class="md-nav-bar-item" data-screen="chat" aria-current="page">
+      <button class="md-nav-bar-item" data-screen="home" aria-current="page">
+        <span class="md-nav-bar-item__indicator"><span class="ms" aria-hidden="true">home</span></span>
+        <span class="md-nav-bar-item__label">Home</span>
+      </button>
+      <button class="md-nav-bar-item" data-screen="chat">
         <span class="md-nav-bar-item__indicator"><span class="ms" aria-hidden="true">forum</span></span>
         <span class="md-nav-bar-item__label">Chat</span>
       </button>
@@ -517,21 +554,6 @@
       </button>
     </nav>
   </div>
-
-  <!-- Approval dialog -->
-  <dialog id="approval-dialog" class="md-dialog md-dialog--approval" aria-labelledby="approval-title">
-    <form method="dialog" class="md-dialog__form">
-      <span class="md-dialog__icon ms" aria-hidden="true">shield</span>
-      <h2 class="md-headline-small" id="approval-title">Allow run_shell?</h2>
-      <p class="md-body-medium">This command changes the repository state in <b>projects/api</b>.</p>
-      <pre class="md-dialog__code">git pull --rebase</pre>
-      <p class="md-label-medium md-dialog__policy">Policy: NORMAL · writes and shell commands ask first</p>
-      <div class="md-dialog__actions">
-        <button class="md-text-btn" value="deny">Deny</button>
-        <button class="md-filled-btn" value="allow" autofocus>Allow</button>
-      </div>
-    </form>
-  </dialog>
 
   <!-- Rename dialog -->
   <dialog id="rename-dialog" class="md-dialog" aria-labelledby="rename-title">

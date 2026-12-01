@@ -53,6 +53,9 @@ data class AppSettings(
     /** Tone mapping shape: "standard", "medium" or "high" contrast. */
     val themeContrast: String = "standard",
 
+    /** Built-in launcher icon accent. The lightning mark is retained in every variant. */
+    val launcherIcon: String = "verdant",
+
     /** Optional SSH host that replaces the old submit-only Termux bridge. */
     val sshEnabled: Boolean = false,
     val sshHost: String = "",
@@ -130,6 +133,8 @@ data class AppSettings(
         val THEME_ACCENTS = listOf(
             "verdant", "violet", "ocean", "amber", "rose", "graphite",
         )
+
+        val LAUNCHER_ICONS = THEME_ACCENTS
 
         fun accentLabel(accent: String): String = when (accent) {
             "violet" -> "Violet"

@@ -35,6 +35,7 @@ data class AppRelease(
     val tag: String,
     val version: String,
     val title: String,
+    val releaseUrl: String,
     val changelog: String,
     val apkName: String,
     val apkUrl: String,
@@ -49,6 +50,7 @@ data class UpdateState(
     val totalBytes: Long = 0,
     val downloadingVersion: String? = null,
     val availableRelease: AppRelease? = null,
+    val showAvailableReminder: Boolean = false,
     val pendingInstallFile: File? = null,
     val pendingVersionName: String? = null,
     val showPendingReminder: Boolean = false,
@@ -83,8 +85,11 @@ class UpdateManager(context: Context) {
     )
     val state: StateFlow<UpdateState> = _state.asStateFlow()
 
-    fun checkAutomaticallyIfEnabled(enabled: Boolean) {
-        if (enabled) checkForUpdates(automatic = true)
+    fun checkForUpdatesOnLaunch(autoCheckEnabled: Boolean) {
+        val hasDeferredUpdate = !preferences.getString(KEY_SKIPPED_TAG, null).isNullOrBlank()
+        if (shouldCheckForUpdatesOnLaunch(autoCheckEnabled, hasDeferredUpdate)) {
+            checkForUpdates(automatic = true)
+        }
     }
 
     fun checkForUpdates(automatic: Boolean = false) {
@@ -104,23 +109,21 @@ class UpdateManager(context: Context) {
                 checkMutex.withLock {
                     val release = fetchLatestRelease()
                     if (compareReleaseVersions(release.version, BuildConfig.VERSION_NAME) <= 0) {
+                        preferences.edit().remove(KEY_SKIPPED_TAG).apply()
                         _state.update {
                             it.copy(
                                 availableRelease = null,
+                                showAvailableReminder = false,
                                 message = if (automatic) null else "You’re up to date.",
                             )
                         }
                     } else {
-                        val skipped = preferences.getString(KEY_SKIPPED_TAG, null)
-                        if (automatic && skipped == release.tag) {
-                            _state.update {
-                                it.copy(
-                                    availableRelease = null,
-                                    message = null,
-                                )
-                            }
-                        } else {
-                            _state.update { it.copy(availableRelease = release, message = null) }
+                        _state.update {
+                            it.copy(
+                                availableRelease = release,
+                                showAvailableReminder = true,
+                                message = null,
+                            )
                         }
                     }
                 }
@@ -130,7 +133,7 @@ class UpdateManager(context: Context) {
                 _state.update {
                     it.copy(
                         error = failure.message ?: "Could not check for updates.",
-                        availableRelease = null,
+                        showAvailableReminder = false,
                     )
                 }
             } finally {
@@ -142,15 +145,23 @@ class UpdateManager(context: Context) {
     fun skipAvailableUpdate() {
         val release = _state.value.availableRelease ?: return
         preferences.edit().putString(KEY_SKIPPED_TAG, release.tag).apply()
-        _state.update { it.copy(availableRelease = null, message = null, error = null) }
+        _state.update {
+            it.copy(
+                showAvailableReminder = false,
+                message = "Update skipped for now. It remains available in Settings and About.",
+                error = null,
+            )
+        }
     }
 
     fun startDownload() {
         val release = _state.value.availableRelease ?: return
         if (!downloadActive.compareAndSet(false, true)) return
+        preferences.edit().putString(KEY_SKIPPED_TAG, release.tag).apply()
         _state.update {
             it.copy(
                 availableRelease = null,
+                showAvailableReminder = false,
                 downloading = true,
                 downloadedBytes = 0,
                 totalBytes = release.apkSize,
@@ -162,7 +173,10 @@ class UpdateManager(context: Context) {
         scope.launch {
             try {
                 val apk = downloadRelease(release)
-                preferences.edit().putString(KEY_PENDING_APK, apk.absolutePath).apply()
+                preferences.edit()
+                    .putString(KEY_PENDING_APK, apk.absolutePath)
+                    .remove(KEY_SKIPPED_TAG)
+                    .apply()
                 _state.update {
                     it.copy(
                         downloading = false,
@@ -183,6 +197,8 @@ class UpdateManager(context: Context) {
                     it.copy(
                         downloading = false,
                         downloadingVersion = null,
+                        availableRelease = release,
+                        showAvailableReminder = false,
                         error = failure.message ?: "Could not download the update.",
                     )
                 }
@@ -208,7 +224,7 @@ class UpdateManager(context: Context) {
                 PackageInfoCompat.getLongVersionCode(installed)
             ) {
                 apk.delete()
-                preferences.edit().remove(KEY_PENDING_APK).apply()
+                preferences.edit().remove(KEY_PENDING_APK).remove(KEY_SKIPPED_TAG).apply()
                 _state.update {
                     it.copy(
                         pendingInstallFile = null,
@@ -271,7 +287,7 @@ class UpdateManager(context: Context) {
         val pendingVersion = pendingPackage?.let { PackageInfoCompat.getLongVersionCode(it) }
         if (pendingVersion == null) {
             pending.delete()
-            preferences.edit().remove(KEY_PENDING_APK).apply()
+            preferences.edit().remove(KEY_PENDING_APK).remove(KEY_SKIPPED_TAG).apply()
             _state.update {
                 it.copy(
                     pendingInstallFile = null,
@@ -285,7 +301,7 @@ class UpdateManager(context: Context) {
         _state.update { it.copy(pendingVersionName = pendingPackage.versionName) }
         if (installedVersion >= pendingVersion) {
             pending.delete()
-            preferences.edit().remove(KEY_PENDING_APK).apply()
+            preferences.edit().remove(KEY_PENDING_APK).remove(KEY_SKIPPED_TAG).apply()
             waitingForInstallPermission = false
             installerLaunched = false
             _state.update {
@@ -370,6 +386,7 @@ class UpdateManager(context: Context) {
             tag = tag,
             version = version,
             title = json.optString("name").ifBlank { "FreeNerf $version" },
+            releaseUrl = trustedGithubUrl(json.optString("html_url")),
             changelog = json.optString("body").trim().ifBlank { "No release notes were provided." },
             apkName = assetName,
             apkUrl = apkUrl,
@@ -629,6 +646,11 @@ class UpdateManager(context: Context) {
         )
     }
 }
+
+internal fun shouldCheckForUpdatesOnLaunch(
+    autoCheckEnabled: Boolean,
+    hasDeferredUpdate: Boolean,
+): Boolean = autoCheckEnabled || hasDeferredUpdate
 
 internal fun compareReleaseVersions(left: String, right: String): Int {
     val leftParts = left.split('.').map { it.toIntOrNull() ?: 0 }

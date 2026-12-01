@@ -21,7 +21,7 @@ Compose UI (Kotlin)
   ├── WorkspaceMirror (SAF import/export, attachments)
   ├── StorageAccess + FileBrowserDialog (/sdcard workspace picker)
   ├── SshClient (JSch; onRemoteTool bridge for the ssh_* tools)
-  └── Theme Studio (mode, accent, dynamic colour, AMOLED)
+  └── Theme Studio (mode, accent, dynamic colour, AMOLED, launcher icon)
 ```
 
 `NativeCore.nativeCall` is the only JNI entry point. It takes a method name and
@@ -67,6 +67,10 @@ loop, providers and shell execution.
   workspace, plus an optional swipe-in navigation drawer with recent sessions.
   Provider API keys are managed alongside provider configuration instead of
   in a separate settings tab.
+- **Launcher icons**: Appearance offers six theme-coloured app-drawer icons,
+  all retaining the FreeNerf lightning mark. An uploaded image can be used as
+  the background of a user-confirmed home-screen shortcut; Android does not
+  allow apps to replace their app-drawer icon with an arbitrary uploaded file.
 - **FreeLLMAPI keep-alive**: optional foreground service that requests the
   configured `/models` endpoint every 10 minutes and shows an ongoing
   notification. Android power-saving modes can defer requests and Android may

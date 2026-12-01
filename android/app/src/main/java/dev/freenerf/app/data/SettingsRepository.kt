@@ -62,6 +62,8 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
             drawerNavigation = prefs.getBoolean(KEY_DRAWER_NAVIGATION, defaults.drawerNavigation),
             themeContrast = prefs.getString(KEY_THEME_CONTRAST, defaults.themeContrast)
                 ?.takeIf { it in AppSettings.CONTRAST_LEVELS } ?: defaults.themeContrast,
+            launcherIcon = prefs.getString(KEY_LAUNCHER_ICON, defaults.launcherIcon)
+                ?.takeIf { it in AppSettings.LAUNCHER_ICONS } ?: defaults.launcherIcon,
             sshEnabled = prefs.getBoolean(KEY_SSH_ENABLED, defaults.sshEnabled),
             sshHost = prefs.getString(KEY_SSH_HOST, "") ?: "",
             sshPort = prefs.getInt(KEY_SSH_PORT, defaults.sshPort),
@@ -101,6 +103,7 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
             .putBoolean(KEY_AMOLED, settings.amoledBlack)
             .putBoolean(KEY_DRAWER_NAVIGATION, settings.drawerNavigation)
             .putString(KEY_THEME_CONTRAST, settings.themeContrast)
+            .putString(KEY_LAUNCHER_ICON, settings.launcherIcon)
             .putBoolean(KEY_SSH_ENABLED, settings.sshEnabled)
             .putString(KEY_SSH_HOST, settings.sshHost)
             .putInt(KEY_SSH_PORT, settings.sshPort)
@@ -163,6 +166,7 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
         const val KEY_AMOLED = "amoled_black"
         const val KEY_DRAWER_NAVIGATION = "drawer_navigation"
         const val KEY_THEME_CONTRAST = "theme_contrast"
+        const val KEY_LAUNCHER_ICON = "launcher_icon"
         const val KEY_SSH_ENABLED = "ssh_enabled"
         const val KEY_SSH_HOST = "ssh_host"
         const val KEY_SSH_PORT = "ssh_port"

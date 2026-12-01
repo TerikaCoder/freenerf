@@ -2,9 +2,8 @@ import { SEEDS, normalizeHex, applyScheme } from "./theme.js";
 
 /* ==========================================================================
    Freenerf — Material You shell behaviour
-   Screens, sessions, the composer demo, approval flow and the Theme Studio.
-   The UI is a faithful web rendering of the app shell; tool results in the
-   demo copy describe real outcomes, and every action here is local.
+   Screens, offline chat preview, Android-inspired settings and Theme Studio.
+   No agent tools or user credentials are connected to this static frontend.
    ========================================================================== */
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -62,156 +61,31 @@ function saveTheme() {
 let theme = loadTheme();
 let effectiveDark = false;
 
-/* ---- Demo data ---------------------------------------------------------- */
-function demoThread() {
-  return [
-    {
-      type: "prompt",
-      text: "The parser test fails on nested arrays. Find the cause and fix it, then run the suite.",
-    },
-    {
-      type: "agent",
-      text: "I'll reproduce the failure first, then read the parser around the array branch.",
-    },
-    {
-      type: "tool",
-      name: "run_tests",
-      status: "done",
-      duration: "4.2 s",
-      summary: "npm test -- parser.spec.ts · 1 failing: nested arrays keep the outer index",
-      detail:
-        "FAIL src/parser.spec.ts\n  nested arrays\n    ✗ keeps the inner index (3 ms)\n      expected [ [1, 2] ] but received [ [1] ]\n\n1 failing, 41 passing",
-    },
-    {
-      type: "tool",
-      name: "read_file",
-      status: "done",
-      duration: "0.3 s",
-      summary: "src/parser.ts · lines 41–96",
-      detail:
-        "41  function parseArray(input, i) {\n42    const value = []\n43    while (i < input.length) {\n44      value.push(parseValue(input, i))\n45    }\n46    return { value, i }\n47  }",
-    },
-    { type: "agent", text: "The array branch reuses the parent index:" },
-    {
-      type: "code",
-      code:
-        "// src/parser.ts · 68\nwhile (i < input.length) {\n  value.push(parseValue(input, i)); // i never advances\n}",
-    },
-    {
-      type: "tool",
-      name: "edit_file",
-      status: "done",
-      duration: "0.2 s",
-      summary: "src/parser.ts · 1 line changed, backup saved",
-      detail: "- value.push(parseValue(input, i))\n+ value.push(parseValue(input, i++))",
-    },
-    {
-      type: "tool",
-      name: "run_shell",
-      status: "waiting",
-      duration: "waiting",
-      summary: "git pull --rebase · waiting for approval",
-      detail: "git pull --rebase",
-      approvable: true,
-    },
-    { type: "status", tone: "running", text: "Verifying with the test suite…" },
-  ];
-}
-
-function shortThread(prompt, intro, tool, outcome) {
-  return [
-    { type: "prompt", text: prompt },
-    { type: "agent", text: intro },
-    tool,
-    { type: "status", tone: "done", text: outcome },
-  ];
-}
-
-let sessions = [
-  {
-    id: "s1",
-    title: "Fix the failing parser test",
-    time: "2m ago",
-    status: "open",
-    activity: "Responding",
-    messages: demoThread(),
-  },
-  {
-    id: "s2",
-    title: "Add rate limiting to the upload route",
-    time: "18m ago",
-    status: "open",
-    activity: "Completed",
-    messages: shortThread(
-      "Add rate limiting to the upload route.",
-      "I'll find the upload route and the middleware chain it uses.",
-      {
-        type: "tool",
-        name: "edit_file",
-        status: "done",
-        duration: "0.4 s",
-        summary: "src/routes/upload.ts · added a sliding-window limit",
-        detail: "+ const limit = rateLimit({ windowMs: 60_000, max: 12 })",
-      },
-      "Completed · 12 requests/minute enforced",
-    ),
-  },
-  {
-    id: "s3",
-    title: "Explain the project structure",
-    time: "3h ago",
-    status: "open",
-    activity: "Completed",
-    messages: [
-      { type: "prompt", text: "Explain the project structure." },
-      {
-        type: "agent",
-        text: "Three layers: the Python TUI in `src/freenerf/`, the Rust agent core in `native/`, and the Compose client in `android/`.",
-      },
-      {
-        type: "code",
-        code:
-          "src/freenerf/    Textual app, providers, tools\nnative/          Rust crates, agent loop, JNI\nandroid/         Compose UI, theme, storage\nscripts/         Toolchain + native builds",
-      },
-    ],
-  },
-  {
-    id: "s4",
-    title: "Write a README for this project",
-    time: "yesterday",
-    status: "closed",
-    messages: [
-      { type: "prompt", text: "Write a README for this project." },
-      {
-        type: "agent",
-        text: "I drafted the README from the actual sources: install, interface, slash commands, tasks and permissions.",
-      },
-    ],
-  },
-  {
-    id: "s5",
-    title: "Migrate the settings store to JSON",
-    time: "Nov 21",
-    status: "closed",
-    messages: [
-      { type: "prompt", text: "Migrate the settings store to JSON." },
-      {
-        type: "agent",
-        text: "The legacy config is imported once, then written as versioned JSON with the keys masked in every read path.",
-      },
-    ],
-  },
-];
+const sessions = [];
 
 const state = {
-  screen: "chat",
+  screen: "home",
   filter: "all",
   query: "",
-  running: false,
-  settingsTab: "general",
+  settingsCategory: null,
+  preferences: {
+    provider: "openrouter",
+    model: "openai/gpt-4o-mini",
+    temperature: 0.2,
+    maxTokens: 4096,
+    maxSteps: 25,
+    customPrompt: "",
+    baseUrl: "",
+    permission: "normal",
+    sshHost: "",
+    sshPort: "22",
+    sshUser: "",
+    sshDirectory: "",
+    streaming: true,
+  },
 };
 
-let activeId = "s1";
+let activeId = null;
 
 /* ---- Element references ------------------------------------------------- */
 const chatTitle = $("#chat-title");
@@ -221,7 +95,6 @@ const chatScroll = $("#chat-scroll");
 const thread = $("#chat-thread");
 const promptEl = $("#prompt");
 const sendBtn = $("#send-btn");
-const stopBtn = $("#stop-btn");
 const chatMenuBtn = $("#chat-menu-btn");
 
 const sessionsBar = $("#sessions-bar");
@@ -239,18 +112,17 @@ const amoledSwitch = $("#amoled-switch");
 const customHex = $("#custom-hex");
 const applyHexBtn = $("#apply-hex");
 const accentStatus = $("#accent-status");
-const modelNote = $("#model-note");
-
+const settingsTitle = $("#settings-title");
+const settingsSummary = $("#settings-summary");
+const settingsBack = $("#settings-back");
+const settingsHome = $("#settings-home");
 const sessionMenu = $("#session-menu");
-const approvalDialog = $("#approval-dialog");
 const renameDialog = $("#rename-dialog");
 const renameForm = $("#rename-form");
 const renameInput = $("#rename-input");
 const snackbar = $("#snackbar");
 
-let pendingTool = null;
 let renameTarget = null;
-let runToken = 0;
 let snackbarTimer = 0;
 
 const activeSession = () => sessions.find((session) => session.id === activeId) || null;
@@ -258,28 +130,18 @@ const activeSession = () => sessions.find((session) => session.id === activeId) 
 /* ---- Chat rendering ----------------------------------------------------- */
 const EMPTY_MARKUP = `
   <div class="empty-chat">
-    <div class="empty-chat__hero" aria-hidden="true"><span class="ms">forum</span></div>
-    <h2 class="md-headline-small">New session</h2>
-    <p class="md-body-medium">Describe the task. The agent reads, edits and runs tools inside your workspace.</p>
+    <div class="empty-chat__hero" aria-hidden="true"><span class="ms">cloud_off</span></div>
+    <h2 class="md-headline-small">No agent is connected</h2>
+    <p class="md-body-medium">This browser has no project workspace or AI runtime. You can try a message, but it will not be sent to a model or change any files.</p>
     <div class="suggestions">
-      <button class="suggestion" type="button" data-suggestion="Summarize this workspace">
-        <span class="ms" aria-hidden="true">notes</span>
-        <span class="suggestion__label">Summarize this workspace</span>
+      <button class="suggestion" type="button" data-go="settings">
+        <span class="ms" aria-hidden="true">lan</span>
+        <span class="suggestion__label">How to connect a remote agent</span>
         <span class="ms suggestion__arrow" aria-hidden="true">arrow_forward</span>
       </button>
-      <button class="suggestion" type="button" data-suggestion="Find and fix a failing test">
-        <span class="ms" aria-hidden="true">task_alt</span>
-        <span class="suggestion__label">Find and fix a failing test</span>
-        <span class="ms suggestion__arrow" aria-hidden="true">arrow_forward</span>
-      </button>
-      <button class="suggestion" type="button" data-suggestion="Explain the project structure">
-        <span class="ms" aria-hidden="true">folder_open</span>
-        <span class="suggestion__label">Explain the project structure</span>
-        <span class="ms suggestion__arrow" aria-hidden="true">arrow_forward</span>
-      </button>
-      <button class="suggestion" type="button" data-suggestion="Write a README for this project">
-        <span class="ms" aria-hidden="true">description</span>
-        <span class="suggestion__label">Write a README for this project</span>
+      <button class="suggestion" type="button" data-external="https://github.com/IAmTerika/freenerf">
+        <span class="ms" aria-hidden="true">code</span>
+        <span class="suggestion__label">Explore the FreeNerf repository</span>
         <span class="ms suggestion__arrow" aria-hidden="true">arrow_forward</span>
       </button>
     </div>
@@ -324,6 +186,14 @@ function renderMessage(message) {
     return pill;
   }
 
+  if (message.type === "notice") {
+    const notice = document.createElement("div");
+    notice.className = "connection-notice";
+    notice.setAttribute("role", "status");
+    notice.textContent = message.text;
+    return notice;
+  }
+
   if (message.type === "tool") return renderTool(message);
   return document.createElement("div");
 }
@@ -362,18 +232,7 @@ function renderTool(message) {
   body.hidden = !expanded;
   body.innerHTML = `
     <p class="tool-card__summary">${richText(message.summary || "")}</p>
-    ${message.detail ? `<pre class="tool-card__detail">${escapeHtml(message.detail)}</pre>` : ""}
-    ${message.approvable ? '<button class="tool-card__review" type="button">Review request</button>' : ""}`;
-
-  const review = body.querySelector(".tool-card__review");
-  if (review) {
-    review.addEventListener("click", (event) => {
-      event.stopPropagation();
-      pendingTool = message;
-      approvalDialog.returnValue = "";
-      approvalDialog.showModal();
-    });
-  }
+    ${message.detail ? `<pre class="tool-card__detail">${escapeHtml(message.detail)}</pre>` : ""}`;
 
   head.addEventListener("click", () => {
     const open = head.getAttribute("aria-expanded") === "true";
@@ -402,15 +261,10 @@ function renderThread() {
 
 function updateChatHeader() {
   const session = activeSession();
-  chatTitle.textContent = session ? session.title : "New session";
+  chatTitle.textContent = session ? session.title : "New chat";
   chatSub.textContent = session
-    ? `${session.activity || (session.status === "closed" ? "Closed" : "Ready")} · projects/api`
-    : "projects/api · workspace";
-}
-
-function pushMessage(session, message) {
-  session.messages.push(message);
-  if (session.id === activeId) renderThread();
+    ? `${session.activity || "Offline preview"} · no agent connected`
+    : "Agent not connected · browser preview";
 }
 
 /* ---- Sessions ----------------------------------------------------------- */
@@ -459,7 +313,7 @@ function renderSessions() {
   sessionsEmpty.hidden = filtered.length > 0;
   sessionsEmpty.textContent =
     sessions.length === 0
-      ? "No sessions yet. Describe a task in Chat to start one."
+      ? "No saved sessions. The web preview keeps conversations only until you leave the page."
       : "No sessions match this filter.";
 
   sessionsCount.textContent =
@@ -615,32 +469,6 @@ renameDialog.addEventListener("close", () => {
   renameTarget = null;
 });
 
-/* ---- Approval dialog ---------------------------------------------------- */
-approvalDialog.addEventListener("close", () => {
-  const answer = approvalDialog.returnValue;
-  if (!pendingTool || (answer !== "allow" && answer !== "deny")) {
-    pendingTool = null;
-    return;
-  }
-
-  const allowed = answer === "allow";
-  pendingTool.status = allowed ? "done" : "failed";
-  pendingTool.duration = allowed ? "0.7 s" : "denied";
-  pendingTool.summary = allowed
-    ? "git pull --rebase · already up to date"
-    : "git pull --rebase · denied in the approval dialog";
-  pendingTool.detail = allowed
-    ? "Current branch main is up to date.\nFast-forwarded 0 commits."
-    : "The command was not run. The agent will choose another approach.";
-  pendingTool.approvable = false;
-  pendingTool = null;
-
-  renderThread();
-  showSnackbar(
-    allowed ? "run_shell approved · command completed" : "Denied · the agent will try another approach",
-  );
-});
-
 /* ---- Theme Studio ------------------------------------------------------- */
 const seedLabel = (seed) => seed.charAt(0).toUpperCase() + seed.slice(1);
 
@@ -733,7 +561,7 @@ else systemTheme.addListener(onSystemTheme);
 
 /* ---- Navigation --------------------------------------------------------- */
 function go(screen) {
-  if (!["chat", "sessions", "settings"].includes(screen)) screen = "chat";
+  if (!["home", "chat", "sessions", "settings"].includes(screen)) screen = "home";
   state.screen = screen;
 
   $$(".screen").forEach((element) => {
@@ -751,6 +579,7 @@ function go(screen) {
     sessionsBar.classList.remove("is-collapsed");
   }
   if (screen === "chat") renderThread();
+  if (screen === "settings") showSettingsCategory();
 
   const current = $(`#screen-${screen}`);
   current.classList.remove("is-entering");
@@ -768,41 +597,308 @@ $$("[data-go]").forEach((button) => {
   button.addEventListener("click", () => go(button.dataset.go));
 });
 
-/* ---- Settings tabs ------------------------------------------------------ */
-const tabs = $$(".md-tab");
+/* ---- Settings navigation and private preview drafts ------------------- */
+const SETTINGS_CATEGORIES = {
+  general: ["General", "Generation, custom instructions, updates"],
+  appearance: ["Appearance", "Theme Studio, palette, contrast"],
+  providers: ["Providers", "Provider, API endpoint and key status"],
+  models: ["Models", "Model selection and catalog"],
+  permissions: ["Permissions", "What the agent may do"],
+  workspace: ["Workspace", "Folder, storage and imports"],
+  ssh: ["SSH", "Remote host and workspace setup"],
+  about: ["About", "Version, tools and privacy"],
+};
 
-function showTab(name) {
-  state.settingsTab = name;
-  tabs.forEach((tab) => {
-    const selected = tab.dataset.tab === name;
-    tab.setAttribute("aria-selected", String(selected));
-    tab.tabIndex = selected ? 0 : -1;
-  });
+function showSettingsCategory(name = null) {
+  if (name && !SETTINGS_CATEGORIES[name]) return;
+  state.settingsCategory = name;
+  settingsHome.hidden = Boolean(name);
   $$(".settings-panel").forEach((panel) => {
     panel.hidden = panel.dataset.panel !== name;
   });
+  settingsBack.hidden = !name;
+  settingsTitle.textContent = name ? SETTINGS_CATEGORIES[name][0] : "Settings";
+  settingsSummary.textContent = name
+    ? SETTINGS_CATEGORIES[name][1]
+    : "Make FreeNerf work the way you do";
+  $("#settings-scroll").scrollTop = 0;
+  if (name === "about") loadAbout();
 }
 
-tabs.forEach((tab) => {
-  tab.addEventListener("click", () => showTab(tab.dataset.tab));
-  tab.addEventListener("keydown", (event) => {
-    const index = tabs.indexOf(tab);
-    let next = null;
-    if (event.key === "ArrowRight") next = tabs[(index + 1) % tabs.length];
-    if (event.key === "ArrowLeft") next = tabs[(index - 1 + tabs.length) % tabs.length];
-    if (event.key === "Home") next = tabs[0];
-    if (event.key === "End") next = tabs[tabs.length - 1];
-    if (!next) return;
-    event.preventDefault();
-    showTab(next.dataset.tab);
-    next.focus();
-  });
+$$("[data-category]").forEach((button) => {
+  button.addEventListener("click", () => showSettingsCategory(button.dataset.category));
 });
 
-$("#settings-about").addEventListener("click", () => {
-  showTab("about");
-  $("#settings-scroll").scrollTo({ top: 0 });
+settingsBack.addEventListener("click", () => showSettingsCategory());
+
+const providerSelect = $("#provider-select");
+const providerStatus = $("#provider-status");
+const providerUrl = $("#provider-url");
+const modelInput = $("#model-id");
+const temperatureInput = $("#temperature");
+const temperatureValue = $("#temperature-value");
+const maxTokensInput = $("#max-tokens");
+const maxStepsInput = $("#max-steps");
+const customPromptInput = $("#custom-prompt");
+const permissionSelect = $("#permission-mode");
+const permissionDescription = $("#permission-description");
+const providerLabels = {
+  openrouter: "OpenRouter",
+  gemini: "Google Gemini",
+  freellmapi: "FreeLLMAPI",
+  "openai-compatible": "OpenAI-compatible",
+};
+const defaultModels = {
+  openrouter: "openai/gpt-4o-mini",
+  gemini: "gemini-2.5-flash",
+  freellmapi: "auto",
+  "openai-compatible": "gpt-4o-mini",
+};
+const permissionDescriptions = {
+  denied: "Read-only mode would refuse writes, shell, SSH, and network tools.",
+  normal: "Reads run freely. Writes, shell, SSH, and network tools require approval.",
+  full: "Full mode would allow tools without asking. Use only in trusted workspaces.",
+};
+
+function syncProviderDraft() {
+  const provider = state.preferences.provider;
+  providerStatus.textContent = `${providerLabels[provider]} selected in this tab. No provider requests are made.`;
+  modelInput.value = state.preferences.model;
+}
+
+providerSelect.addEventListener("change", () => {
+  state.preferences.provider = providerSelect.value;
+  state.preferences.model = defaultModels[providerSelect.value];
+  syncProviderDraft();
 });
+
+$("#save-provider").addEventListener("click", () => {
+  const endpoint = providerUrl.value.trim();
+  if (endpoint && !/^https?:\/\//i.test(endpoint)) {
+    providerUrl.setAttribute("aria-invalid", "true");
+    showSnackbar("Enter a full HTTP or HTTPS endpoint URL.");
+    return;
+  }
+  providerUrl.removeAttribute("aria-invalid");
+  state.preferences.baseUrl = endpoint;
+  showSnackbar("Provider draft kept in this tab only; it is not connected or saved.");
+});
+
+modelInput.addEventListener("input", () => {
+  state.preferences.model = modelInput.value;
+});
+
+temperatureInput.addEventListener("input", () => {
+  temperatureValue.value = Number(temperatureInput.value).toFixed(2);
+  state.preferences.temperature = Number(temperatureInput.value);
+});
+
+$("#save-general").addEventListener("click", () => {
+  const maxTokens = Number(maxTokensInput.value);
+  const maxSteps = Number(maxStepsInput.value);
+  if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 32768) {
+    showSnackbar("Max tokens must be between 1 and 32768.");
+    maxTokensInput.focus();
+    return;
+  }
+  if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > 100) {
+    showSnackbar("Max steps must be between 1 and 100.");
+    maxStepsInput.focus();
+    return;
+  }
+  state.preferences.maxTokens = maxTokens;
+  state.preferences.maxSteps = maxSteps;
+  state.preferences.customPrompt = customPromptInput.value;
+  state.preferences.streaming = $("#streaming").checked;
+  showSnackbar("Preview settings saved in this tab only; no agent is connected.");
+});
+
+$("#clear-preview-data").addEventListener("click", () => {
+  state.preferences = {
+    provider: "openrouter",
+    model: "openai/gpt-4o-mini",
+    temperature: 0.2,
+    maxTokens: 4096,
+    maxSteps: 25,
+    customPrompt: "",
+    baseUrl: "",
+    permission: "normal",
+    sshHost: "",
+    sshPort: "22",
+    sshUser: "",
+    sshDirectory: "",
+    streaming: true,
+  };
+  providerSelect.value = state.preferences.provider;
+  providerUrl.value = "";
+  modelInput.value = state.preferences.model;
+  temperatureInput.value = String(state.preferences.temperature);
+  temperatureValue.value = state.preferences.temperature.toFixed(2);
+  maxTokensInput.value = String(state.preferences.maxTokens);
+  maxStepsInput.value = String(state.preferences.maxSteps);
+  customPromptInput.value = "";
+  $("#streaming").checked = true;
+  permissionSelect.value = state.preferences.permission;
+  permissionDescription.textContent = permissionDescriptions[state.preferences.permission];
+  $("#ssh-host").value = "";
+  $("#ssh-port").value = "22";
+  $("#ssh-user").value = "";
+  $("#ssh-directory").value = "";
+  providerUrl.removeAttribute("aria-invalid");
+  sessions.splice(0);
+  activeId = null;
+  promptEl.value = "";
+  autosize();
+  syncProviderDraft();
+  updateChatHeader();
+  renderThread();
+  renderSessions();
+  showSnackbar("Cleared this tab's drafts and conversations. Theme kept.");
+});
+
+permissionSelect.addEventListener("change", () => {
+  state.preferences.permission = permissionSelect.value;
+  permissionDescription.textContent = permissionDescriptions[permissionSelect.value];
+});
+
+for (const [id, key] of [
+  ["ssh-host", "sshHost"],
+  ["ssh-port", "sshPort"],
+  ["ssh-user", "sshUser"],
+  ["ssh-directory", "sshDirectory"],
+]) {
+  $(`#${id}`).addEventListener("input", (event) => {
+    state.preferences[key] = event.currentTarget.value;
+  });
+}
+
+/* About only requests public repository metadata; no user settings are sent. */
+let aboutLoadPromise = null;
+let aboutDataLoaded = false;
+async function githubJson(url) {
+  const response = await fetch(url, {
+    headers: { Accept: "application/vnd.github+json" },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error(`GitHub returned HTTP ${response.status}.`);
+  return response.json();
+}
+
+function renderContributors(contributors) {
+  const list = $("#about-contributors");
+  list.replaceChildren();
+  const visible = contributors.filter((person) =>
+    typeof person.login === "string" && /^[A-Za-z0-9-]+$/.test(person.login),
+  );
+  $("#about-contributor-count").textContent = String(visible.length);
+  for (const person of visible) {
+    const row = document.createElement("a");
+    row.className = "about-contributor";
+    row.href = `https://github.com/${encodeURIComponent(person.login)}`;
+    row.target = "_blank";
+    row.rel = "noopener noreferrer";
+
+    const avatar = document.createElement("img");
+    if (typeof person.avatar_url === "string" && person.avatar_url.startsWith("https://avatars.githubusercontent.com/")) {
+      avatar.src = person.avatar_url;
+    }
+    avatar.alt = "";
+    avatar.loading = "lazy";
+
+    const details = document.createElement("span");
+    const name = document.createElement("strong");
+    name.textContent = `@${person.login}`;
+    const count = document.createElement("small");
+    count.textContent = `${Number(person.contributions) || 0} contributions`;
+    details.append(name, count);
+    const externalIcon = document.createElement("span");
+    externalIcon.className = "ms";
+    externalIcon.textContent = "open_in_new";
+    externalIcon.setAttribute("aria-hidden", "true");
+    row.append(avatar, details, externalIcon);
+    list.append(row);
+  }
+  $("#about-contributors-status").textContent = visible.length
+    ? "Public contributors listed by GitHub."
+    : "No public contributors were listed by GitHub.";
+}
+
+async function loadAbout(force = false) {
+  if (aboutDataLoaded && !force) return;
+  if (aboutLoadPromise && !force) return aboutLoadPromise;
+  const releaseTitle = $("#about-release-title");
+  const releaseBody = $("#about-release-body");
+  const contributorStatus = $("#about-contributors-status");
+  releaseTitle.textContent = "Loading release details…";
+  releaseBody.textContent = "";
+  contributorStatus.textContent = "Loading public contributor list…";
+  $("#about-retry").disabled = true;
+  aboutLoadPromise = Promise.allSettled([
+    githubJson("https://api.github.com/repos/IAmTerika/freenerf"),
+    githubJson("https://api.github.com/repos/IAmTerika/freenerf/releases/latest"),
+    githubJson("https://api.github.com/repos/IAmTerika/freenerf/contributors?per_page=100"),
+  ]).then(([repository, release, contributors]) => {
+    if (repository.status === "fulfilled") {
+      const repo = repository.value;
+      if (typeof repo.description === "string" && repo.description.trim()) {
+        $("#about-description").textContent = repo.description.trim();
+      }
+      if (typeof repo.full_name === "string") {
+        $("#about-repo-label").textContent = repo.full_name;
+      }
+      const owner = repo.owner;
+      if (owner && typeof owner.login === "string" && /^[A-Za-z0-9-]+$/.test(owner.login)) {
+        $("#about-owner-name").textContent = `@${owner.login}`;
+        $("#about-owner-link").href = `https://github.com/${encodeURIComponent(owner.login)}`;
+        if (typeof owner.avatar_url === "string" && owner.avatar_url.startsWith("https://avatars.githubusercontent.com/")) {
+          $("#about-owner-avatar").src = owner.avatar_url;
+        }
+      }
+    } else {
+      const error = repository.reason instanceof Error
+        ? repository.reason.message
+        : String(repository.reason);
+      $("#about-description").textContent = `Project description unavailable: ${error}`;
+    }
+
+    if (release.status === "fulfilled") {
+      const item = release.value;
+      const title = typeof item.name === "string" && item.name ? item.name : "FreeNerf release";
+      const tag = typeof item.tag_name === "string" ? item.tag_name : "";
+      releaseTitle.textContent = `${title}${tag ? ` · ${tag}` : ""}`;
+      releaseBody.textContent = typeof item.body === "string" && item.body.trim()
+        ? item.body.trim()
+        : "No changelog was provided for this release.";
+      if (typeof item.html_url === "string" && item.html_url.startsWith("https://github.com/IAmTerika/freenerf/")) {
+        $("#about-release-link").href = item.html_url;
+      }
+      $("#about-version").textContent = `WEB PREVIEW · ${tag || "LATEST"}`;
+    } else {
+      const error = release.reason instanceof Error
+        ? release.reason.message
+        : String(release.reason);
+      releaseTitle.textContent = `Release details unavailable: ${error}`;
+    }
+
+    if (contributors.status === "fulfilled" && Array.isArray(contributors.value)) {
+      renderContributors(contributors.value);
+    } else {
+      $("#about-contributors").replaceChildren();
+      $("#about-contributor-count").textContent = "—";
+      const error = contributors.reason instanceof Error
+        ? contributors.reason.message
+        : String(contributors.reason);
+      contributorStatus.textContent = `Could not load contributors: ${error}`;
+    }
+    aboutDataLoaded = true;
+  }).finally(() => {
+    aboutLoadPromise = null;
+    $("#about-retry").disabled = false;
+  });
+  return aboutLoadPromise;
+}
+
+$("#about-retry")?.addEventListener("click", () => loadAbout(true));
 
 /* ---- Composer ----------------------------------------------------------- */
 function autosize() {
@@ -810,18 +906,9 @@ function autosize() {
   promptEl.style.height = `${Math.min(promptEl.scrollHeight, 160)}px`;
 }
 
-function syncComposer() {
-  sendBtn.hidden = state.running;
-  stopBtn.hidden = !state.running;
-}
-
 function send() {
   const value = promptEl.value.trim();
   if (!value) return;
-  if (state.running) {
-    showSnackbar("Wait for this run to finish, or stop it first.");
-    return;
-  }
 
   let session = activeSession();
   if (!session) {
@@ -837,105 +924,19 @@ function send() {
   if (session.status === "closed") session.status = "open";
 
   session.messages.push({ type: "prompt", text: value });
+  session.messages.push({
+    type: "notice",
+    text: "I can't answer or edit files here: no FreeNerf agent is connected, and this browser has no workspace. A secure remote gateway is required; browsers cannot connect to SSH directly. Your message was not sent to an AI model and no files were changed.",
+  });
+  session.activity = "Offline preview";
   promptEl.value = "";
   autosize();
+  updateChatHeader();
   renderThread();
   renderSessions();
-  simulate(session);
-}
-
-async function simulate(session) {
-  const token = ++runToken;
-  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-  state.running = true;
-  syncComposer();
-  session.activity = "Thinking";
-  if (session.id === activeId) updateChatHeader();
-
-  await wait(450);
-  if (token !== runToken) return;
-
-  pushMessage(session, {
-    type: "agent",
-    text: "I'll read the workspace and its checks before changing anything.",
-  });
-
-  await wait(650);
-  if (token !== runToken) return;
-
-  const read = {
-    type: "tool",
-    name: "read_file",
-    status: "running",
-    duration: "…",
-    summary: "Scanning projects/api",
-    detail: "",
-  };
-  pushMessage(session, read);
-
-  await wait(850);
-  if (token !== runToken) return;
-  read.status = "done";
-  read.duration = "0.4 s";
-  read.summary = "projects/api · 18 files, 3 packages";
-  read.detail = "projects/api\n  src/\n  tests/\n  package.json";
-  if (session.id === activeId) renderThread();
-
-  const tests = {
-    type: "tool",
-    name: "run_tests",
-    status: "running",
-    duration: "…",
-    summary: "npm test",
-    detail: "",
-  };
-  pushMessage(session, tests);
-
-  await wait(1100);
-  if (token !== runToken) return;
-  tests.status = "done";
-  tests.duration = "3.8 s";
-  tests.summary = "npm test · 42 passing, 0 failing";
-  tests.detail = "Test Suites: 6 passed, 6 total\nTests:       42 passed, 42 total\nTime:        3.8 s";
-  if (session.id === activeId) renderThread();
-
-  pushMessage(session, {
-    type: "agent",
-    text: "The workspace is healthy: 42 tests pass and nothing is left open. `src/parser.ts` keeps the index fix, and no files outside the workspace were touched.",
-  });
-  pushMessage(session, { type: "status", tone: "done", text: "Completed · verified with the test suite" });
-
-  session.activity = "Completed";
-  state.running = false;
-  syncComposer();
-  if (session.id === activeId) updateChatHeader();
-  showSnackbar("Task completed · 42 tests passed");
-}
-
-function stopRun() {
-  if (!state.running) return;
-  runToken += 1;
-  state.running = false;
-  const session = activeSession();
-  if (session) {
-    session.messages.forEach((message) => {
-      if (message.type === "tool" && message.status === "running") {
-        message.status = "failed";
-        message.duration = "cancelled";
-        message.summary = `${message.summary || "Tool call"} · cancelled`;
-      }
-    });
-    pushMessage(session, { type: "status", tone: "error", text: "Cancelled · you stopped the run" });
-    session.activity = "Cancelled";
-    if (session.id === activeId) updateChatHeader();
-  }
-  syncComposer();
-  showSnackbar("Run cancelled");
 }
 
 sendBtn.addEventListener("click", send);
-stopBtn.addEventListener("click", stopRun);
 promptEl.addEventListener("input", autosize);
 promptEl.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey) {
@@ -945,15 +946,23 @@ promptEl.addEventListener("keydown", (event) => {
 });
 
 thread.addEventListener("click", (event) => {
-  const suggestion = event.target.closest("[data-suggestion]");
+  const suggestion = event.target.closest("[data-suggestion], [data-go], [data-external]");
   if (!suggestion) return;
+  if (suggestion.dataset.go) {
+    go(suggestion.dataset.go);
+    return;
+  }
+  if (suggestion.dataset.external) {
+    window.open(suggestion.dataset.external, "_blank", "noopener,noreferrer");
+    return;
+  }
   promptEl.value = suggestion.dataset.suggestion;
   autosize();
   promptEl.focus();
 });
 
 $("#attach-btn").addEventListener("click", () => {
-  showSnackbar("Attachments are imported through the workspace mirror.");
+  showSnackbar("File attachments are unavailable until a trusted remote agent is connected.");
 });
 
 chatMenuBtn.addEventListener("click", () => {
@@ -1016,26 +1025,6 @@ sessionsScroll.addEventListener("scroll", closeMenu, { passive: true });
 chatScroll.addEventListener("scroll", closeMenu, { passive: true });
 $("#settings-scroll").addEventListener("scroll", closeMenu, { passive: true });
 
-/* ---- Providers / models / permissions ---------------------------------- */
-$$("[data-add-key]").forEach((chip) => {
-  chip.addEventListener("click", () => {
-    showSnackbar(`${chip.dataset.addKey}: keys are entered once and kept in the Android Keystore.`);
-  });
-});
-
-$$('input[name="model"]').forEach((radio) => {
-  radio.addEventListener("change", () => {
-    modelNote.textContent = `Current model: ${radio.value}. The catalog loads live from the active provider.`;
-    showSnackbar(`Model set to ${radio.value}`);
-  });
-});
-
-$$('input[name="permission"]').forEach((radio) => {
-  radio.addEventListener("change", () => {
-    showSnackbar(`Permission mode set to ${radio.value}`);
-  });
-});
-
 /* ---- Snackbar ----------------------------------------------------------- */
 function hideSnackbar() {
   snackbar.classList.remove("is-visible");
@@ -1077,6 +1066,9 @@ document.addEventListener("pointerdown", (event) => {
 
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeMenu();
+  if (event.key === "Escape" && state.screen === "settings" && state.settingsCategory) {
+    showSettingsCategory();
+  }
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
     event.preventDefault();
     go("chat");
@@ -1089,7 +1081,7 @@ window.addEventListener("resize", closeMenu);
 /* ---- Ripple ------------------------------------------------------------- */
 document.addEventListener("pointerdown", (event) => {
   const target = event.target.closest(
-    ".md-filled-btn, .md-tonal-btn, .md-outlined-btn, .md-text-btn, .md-fab, .md-icon-btn, .md-chip, .md-nav-item, .md-nav-bar-item, .session-card__main, .suggestion, .md-segmented__item, .md-tab",
+    ".md-filled-btn, .md-tonal-btn, .md-outlined-btn, .md-text-btn, .md-fab, .md-icon-btn, .md-chip, .md-nav-item, .md-nav-bar-item, .session-card__main, .suggestion, .settings-category, .md-segmented__item",
   );
   if (!target || target.disabled) return;
 
@@ -1108,10 +1100,10 @@ document.addEventListener("pointerdown", (event) => {
 /* ---- Start -------------------------------------------------------------- */
 renderSessions();
 applyTheme();
-showTab("general");
+showSettingsCategory();
+syncProviderDraft();
 updateChatHeader();
-syncComposer();
 autosize();
 
 const initial = location.hash.replace("#", "");
-go(["chat", "sessions", "settings"].includes(initial) ? initial : "chat");
+go(["home", "chat", "sessions", "settings"].includes(initial) ? initial : "home");

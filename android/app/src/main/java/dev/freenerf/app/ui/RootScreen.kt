@@ -118,6 +118,10 @@ fun RootScreen(container: AppContainer, updateManager: UpdateManager) {
         val drawerNavigation = settings.drawerNavigation
         val useRail = maxWidth >= AppLayout.navigationRailBreakpoint && !drawerNavigation
 
+        LaunchedEffect(drawerNavigation) {
+            if (!drawerNavigation) drawerState.close()
+        }
+
         LaunchedEffect(drawerState.isOpen) {
             if (drawerState.isOpen) sessions.refresh()
         }
@@ -322,13 +326,14 @@ fun RootScreen(container: AppContainer, updateManager: UpdateManager) {
                 onInstall = updateManager::installPendingUpdate,
                 onLater = updateManager::dismissPendingReminder,
             )
-        updateState.availableRelease != null -> updateState.availableRelease?.let { release ->
+        updateState.showAvailableReminder && updateState.availableRelease != null ->
+            updateState.availableRelease?.let { release ->
             ReleaseUpdateDialog(
                 release = release,
                 onUpdate = updateManager::startDownload,
                 onSkip = updateManager::skipAvailableUpdate,
             )
-        }
+            }
     }
 
     if (showModelBrowser) {

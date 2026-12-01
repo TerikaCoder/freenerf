@@ -2,10 +2,6 @@
   <img src="docs/a_clean_white_background_logo_image_a_simple_flat(1).png" alt="FreeNerf" width="520">
 </p>
 
-# Disclaimer
-
-This repo will now only accept the other one pull request, [IAmTerika](https://github.com/IAmTerika), and only update the version from the forked repo, [IAmTerika/freenerf](https://github.com/IAmTerika/freenerf). So when you are saying about the update, please update from the forked repo, this is just a copy from them although this repo is original. If you understand now and know what to do in here, just continue.
-    Thank you.
 # Freenerf
 
 Autonomous, multi-provider AI coding agent. It runs as a terminal UI — built
@@ -277,6 +273,30 @@ generation, sessions, task lifecycle, headless mode, the Textual UI and a real
 HTTP multi-step tool-calling loop against a local fake server.
 
 See [docs/TESTING.md](docs/TESTING.md) for details.
+
+## Web preview
+
+[`material-you/`](material-you/) contains the FreeNerf web introduction and
+Material You interface preview, including Android-inspired General, Appearance,
+Providers, Models, Permissions, Workspace, SSH and About settings. It is a
+static site: it does not connect to an AI provider, access a workspace, or run
+coding tools. Provider/custom-instruction/SSH configuration is only an
+in-memory page draft; it is not saved or sent. API keys and SSH secrets are not
+accepted. There is no login or shared user database, and the theme alone is
+stored in the browser profile. The landing page and settings reflow for phones
+while the desktop layout remains unchanged. Account sign-in and a per-user
+credential vault require a separately hosted authenticated backend with
+per-user authorization and encrypted server-side storage; browser storage is
+not suitable for API keys or SSH secrets. The landing page displays a
+disclaimer that the web experience is a preview and currently has no hosted
+AI-agent/account backend. A browser cannot open an SSH session by itself;
+online coding also requires a trusted agent gateway.
+
+Hosted preview: [iamterika.github.io/freenerf](https://iamterika.github.io/freenerf/)
+(published from the `gh-pages` branch).
+
+To preview it locally, serve the repository root with any static HTTP server
+(for example, `python -m http.server 8000`) and open `/material-you/`.
 
 ## Android app
 

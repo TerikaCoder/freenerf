@@ -522,7 +522,18 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             }
 
             "task_completed", "task_failed" -> {
-                _state.update { state -> state.copy(task = null) }
+                val summary = event.optString("summary")
+                val taskId = event.optString("task_id")
+                _state.update { state ->
+                    state.copy(
+                        task = null,
+                        items = if (event.optString("type") == "task_completed") {
+                            appendTaskSummary(state.items, taskId, summary)
+                        } else {
+                            state.items
+                        },
+                    )
+                }
                 animatePlanRemoval()
             }
 
@@ -715,6 +726,29 @@ internal fun completeAssistantTurn(
         )
         else -> cleaned
     }
+}
+
+internal fun appendTaskSummary(
+    items: List<ChatItem>,
+    taskId: String,
+    summary: String,
+): List<ChatItem> {
+    val text = summary.trim()
+    if (text.isEmpty()) return items
+
+    val lastUserIndex = items.indexOfLast { it is ChatItem.User }
+    val alreadyAnswered = items
+        .drop(lastUserIndex + 1)
+        .any { it is ChatItem.Assistant && it.text.isNotBlank() }
+    if (alreadyAnswered) return items
+
+    val id = taskId.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+    return items + ChatItem.Assistant(
+        id = "task-summary-$id",
+        text = text,
+        streaming = false,
+        animateIn = true,
+    )
 }
 
 internal fun taskPlanItems(

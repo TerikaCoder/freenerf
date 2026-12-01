@@ -221,6 +221,42 @@ class ChatPresentationTest {
     }
 
     @Test
+    fun taskCompletionSummaryBecomesFinalChatReplyWhenFinishToolHasNoMessageEvent() {
+        val request = ChatItem.User("user-1", "Fix the issue")
+        val items = listOf(request)
+
+        val completed = appendTaskSummary(
+            items,
+            taskId = "task-1",
+            summary = "Fixed the issue and verified it.",
+        )
+
+        assertEquals(
+            listOf(
+                request,
+                ChatItem.Assistant(
+                    id = "task-summary-task-1",
+                    text = "Fixed the issue and verified it.",
+                    streaming = false,
+                    animateIn = true,
+                ),
+            ),
+            completed,
+        )
+    }
+
+    @Test
+    fun taskCompletionDoesNotDuplicateAnExistingFinalReplyOrAddBlankSummary() {
+        val request = ChatItem.User("user-1", "Fix the issue")
+        val answer = ChatItem.Assistant("assistant-1", "Already answered", streaming = false)
+        val items = listOf(request, answer)
+        val unanswered = listOf(request)
+
+        assertSame(items, appendTaskSummary(items, "task-1", "Task summary"))
+        assertSame(unanswered, appendTaskSummary(unanswered, "task-1", "  "))
+    }
+
+    @Test
     fun keepsPlanUntilItCanAnimateOut() {
         val plan = ChatItem.Plan(
             "plan-task-1",
