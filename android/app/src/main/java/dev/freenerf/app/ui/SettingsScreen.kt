@@ -46,17 +46,21 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -86,6 +90,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -95,6 +100,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -131,6 +138,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import android.graphics.BitmapFactory
 import org.json.JSONObject
 import org.json.JSONArray
 import java.io.IOException
@@ -147,6 +155,7 @@ private data class SettingsCategory(
 private data class GitHubContributor(
     val login: String,
     val profileUrl: String,
+    val avatarUrl: String,
     val contributions: Int,
 )
 
@@ -161,6 +170,7 @@ private data class GitHubAboutInfo(
     val description: String,
     val owner: String,
     val ownerProfileUrl: String,
+    val ownerAvatarUrl: String,
     val contributors: List<GitHubContributor>,
     val latestRelease: GitHubReleaseDetails,
 )
@@ -1916,43 +1926,46 @@ private fun AboutTab(container: AppContainer) {
     }
 
     ScrollPage {
-        SettingCard {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.small),
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            shape = MaterialTheme.shapes.extraLarge,
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(20.dp),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Image(
                     painter = painterResource(R.drawable.ic_launcher),
                     contentDescription = "FreeNerf app icon",
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .size(88.dp)
-                        .clip(MaterialTheme.shapes.extraLarge),
+                    modifier = Modifier.size(72.dp).clip(MaterialTheme.shapes.large),
                 )
-                Text(
-                    "FreeNerf",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    "Created by TerikaCoder · AI assistance by GitHub Copilot",
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    github?.description?.takeIf { it.isNotBlank() }
-                        ?: ABOUT_DESCRIPTION,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = AppSpacing.small),
-                )
-                Text(
-                    "Version ${BuildConfig.VERSION_NAME}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "FreeNerf",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        shape = CircleShape,
+                    ) {
+                        Text(
+                            "VERSION ${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                    Text(
+                        github?.description?.takeIf { it.isNotBlank() } ?: ABOUT_DESCRIPTION,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.86f),
+                    )
+                }
             }
         }
 
@@ -1962,11 +1975,8 @@ private fun AboutTab(container: AppContainer) {
                 Text(
                     githubError ?: "Loading release notes…",
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (githubError != null) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    color = if (githubError != null) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
                 Text(
@@ -1980,42 +1990,47 @@ private fun AboutTab(container: AppContainer) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 TextButton(onClick = { uriHandler.openUri(release.url) }) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
+                    Spacer(Modifier.size(8.dp))
                     Text("View release and full changelog")
                 }
             }
         }
 
-        SettingCard("GitHub") {
+        SettingCard("Project on GitHub") {
             val contributorInfo = github
-            InfoRow("Repository owner", github?.owner ?: "IAmTerika")
-            Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
-                TextButton(
-                    onClick = {
-                        uriHandler.openUri(github?.ownerProfileUrl ?: GITHUB_OWNER_URL)
-                    },
-                ) { Text("Owner profile") }
-                TextButton(onClick = { uriHandler.openUri(GITHUB_AUTHOR_URL) }) {
-                    Text("TerikaCoder profile")
-                }
-            }
+            GitHubProfileRow(
+                login = github?.owner ?: "IAmTerika",
+                detail = "Repository owner",
+                avatarUrl = github?.ownerAvatarUrl.orEmpty(),
+                onClick = { uriHandler.openUri(github?.ownerProfileUrl ?: GITHUB_OWNER_URL) },
+            )
+            GitHubProfileRow(
+                login = "TerikaCoder",
+                detail = "Creator",
+                avatarUrl = "",
+                onClick = { uriHandler.openUri(GITHUB_AUTHOR_URL) },
+            )
             TextButton(onClick = { uriHandler.openUri(GITHUB_REPOSITORY_URL) }) {
+                Icon(Icons.Filled.Code, contentDescription = null)
+                Spacer(Modifier.size(8.dp))
                 Text("Open FreeNerf repository")
             }
             HorizontalDivider()
-            Text(
-                contributorInfo?.let { "GitHub contributors (${it.contributors.size})" }
-                    ?: "GitHub contributors",
-                style = MaterialTheme.typography.labelLarge,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    contributorInfo?.let { "Contributors · ${it.contributors.size}" } ?: "Contributors",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
             if (contributorInfo == null) {
                 Text(
                     githubError ?: "Loading contributor list…",
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (githubError != null) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    color = if (githubError != null) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else if (contributorInfo.contributors.isEmpty()) {
                 Text(
@@ -2024,9 +2039,16 @@ private fun AboutTab(container: AppContainer) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                contributorInfo.contributors.forEach { contributor ->
-                    TextButton(onClick = { uriHandler.openUri(contributor.profileUrl) }) {
-                        Text("@${contributor.login} · ${contributor.contributions} contributions")
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                ) {
+                    items(contributorInfo.contributors, key = { it.login }) { contributor ->
+                        GitHubProfileRow(
+                            login = contributor.login,
+                            detail = "${contributor.contributions} contributions",
+                            avatarUrl = contributor.avatarUrl,
+                            onClick = { uriHandler.openUri(contributor.profileUrl) },
+                        )
                     }
                 }
             }
@@ -2034,10 +2056,7 @@ private fun AboutTab(container: AppContainer) {
 
         SettingCard("Providers") {
             AppSettings.PROVIDERS.forEach { provider ->
-                InfoRow(
-                    AppSettings.PROVIDER_LABELS[provider] ?: provider,
-                    settingsModel(info, provider),
-                )
+                InfoRow(AppSettings.PROVIDER_LABELS[provider] ?: provider, settingsModel(info, provider))
             }
         }
 
@@ -2050,6 +2069,79 @@ private fun AboutTab(container: AppContainer) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+@Composable
+private fun GitHubProfileRow(
+    login: String,
+    detail: String,
+    avatarUrl: String,
+    onClick: () -> Unit,
+) {
+    val avatar by produceState<ImageBitmap?>(initialValue = null, key1 = avatarUrl) {
+        value = withContext(Dispatchers.IO) { loadGitHubAvatar(avatarUrl) }
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Surface(
+            modifier = Modifier.size(42.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.tertiaryContainer,
+        ) {
+            if (avatar != null) {
+                Image(
+                    bitmap = avatar!!,
+                    contentDescription = "$login GitHub avatar",
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Filled.Person,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                }
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("@$login", style = MaterialTheme.typography.titleSmall)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(
+            Icons.AutoMirrored.Filled.OpenInNew,
+            contentDescription = "Open $login on GitHub",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+private fun loadGitHubAvatar(url: String): ImageBitmap? {
+    if (url.isBlank()) return null
+    val parsed = runCatching { URL(url) }.getOrNull() ?: return null
+    if (parsed.protocol != "https" || parsed.host != "avatars.githubusercontent.com") return null
+    val connection = parsed.openConnection() as? HttpURLConnection ?: return null
+    connection.connectTimeout = GITHUB_TIMEOUT_MS
+    connection.readTimeout = GITHUB_TIMEOUT_MS
+    return try {
+        if (connection.responseCode !in 200..299 || connection.contentLengthLong > 2 * 1024 * 1024) {
+            null
+        } else {
+            connection.inputStream.use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+        }
+    } catch (_: Exception) {
+        null
+    } finally {
+        connection.disconnect()
     }
 }
 
@@ -2078,6 +2170,9 @@ private suspend fun fetchGitHubAboutInfo(): GitHubAboutInfo = coroutineScope {
                     GitHubContributor(
                         login = login,
                         profileUrl = profileUrl,
+                        avatarUrl = item.optString("avatar_url").trim()
+                            .takeIf { it.startsWith("https://avatars.githubusercontent.com/") }
+                            .orEmpty(),
                         contributions = item.optInt("contributions"),
                     ),
                 )
@@ -2095,6 +2190,9 @@ private suspend fun fetchGitHubAboutInfo(): GitHubAboutInfo = coroutineScope {
         ownerProfileUrl = owner.optString("html_url")
             .takeIf { it.startsWith("https://github.com/") }
             ?: GITHUB_OWNER_URL,
+        ownerAvatarUrl = owner.optString("avatar_url").trim()
+            .takeIf { it.startsWith("https://avatars.githubusercontent.com/") }
+            .orEmpty(),
         contributors = contributorList,
         latestRelease = GitHubReleaseDetails(
             tag = releaseJson.optString("tag_name"),

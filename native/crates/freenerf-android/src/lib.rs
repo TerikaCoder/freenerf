@@ -315,7 +315,7 @@ fn dispatch(method: &str, payload_text: &str) -> String {
         // ------------------------------------------------------------------
         "session.list" | "session.search" | "session.create" | "session.rename"
         | "session.delete" | "session.close" | "session.reopen" | "session.messages"
-        | "session.activity" | "session.export" | "session.clear" => {
+        | "session.activity" | "session.export" | "session.clear" | "session.truncate" => {
             let workspace = match workspace_from(&payload) {
                 Ok(workspace) => workspace,
                 Err(error) => return fail(error.to_string()),
@@ -369,6 +369,15 @@ fn dispatch(method: &str, payload_text: &str) -> String {
                     let _ = store.clear_activity(session_id);
                     Ok(json!({"removed": removed}))
                 }
+                "session.truncate" => store
+                    .truncate_messages(
+                        session_id,
+                        payload
+                            .get("keepCount")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0),
+                    )
+                    .map(|removed| json!({"removed": removed, "changed": removed > 0})),
                 _ => store.export_session(session_id),
             };
 

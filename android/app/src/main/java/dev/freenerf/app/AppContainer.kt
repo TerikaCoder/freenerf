@@ -306,6 +306,14 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
         Native.callOrNull("session.clear", rootPayload().put("sessionId", id)) != null
     }
 
+    suspend fun truncateSessionMessages(id: String, keepCount: Int): Boolean =
+        withContext(Dispatchers.IO) {
+            Native.callOrNull(
+                "session.truncate",
+                rootPayload().put("sessionId", id).put("keepCount", keepCount),
+            )?.optBoolean("changed") ?: false
+        }
+
     suspend fun exportSession(id: String): JSONObject? = withContext(Dispatchers.IO) {
         Native.callOrNull("session.export", rootPayload().put("sessionId", id))
     }

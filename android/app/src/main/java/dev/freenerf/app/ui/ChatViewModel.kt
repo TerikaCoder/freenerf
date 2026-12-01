@@ -35,7 +35,11 @@ data class ToolCard(
 sealed interface ChatItem {
     val id: String
 
-    data class User(override val id: String, val text: String) : ChatItem
+    data class User(
+        override val id: String,
+        val text: String,
+        val messageIndex: Int? = null,
+    ) : ChatItem
 
     data class Plan(
         override val id: String,
@@ -156,7 +160,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     val content = message.optString("content")
                     if (content.isBlank()) continue
                     when (role) {
-                        "user" -> items += ChatItem.User("history-u-$index", content)
+                        "user" -> items += ChatItem.User("history-u-$index", content, index)
                         "assistant" -> items += ChatItem.Assistant(
                             id = "history-a-$index",
                             text = content,
@@ -201,41 +205,90 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             )
         }
         viewModelScope.launch {
-            val result = container.runAgent(sessionId, prompt)
-            if (result.sessionId != null && sessionId == null) {
-                sessionId = result.sessionId
-                _state.update { it.copy(sessionId = result.sessionId) }
+            val messageIndex = sessionId?.let { container.sessionMessages(it).size } ?: 0
+            _state.update { state ->
+                state.copy(items = state.items.map {
+                    if (it.id == requestItem.id) requestItem.copy(messageIndex = messageIndex) else it
+                })
             }
-            if (!result.ok) {
-                finishStreaming()
-                _state.update {
-                    it.copy(
-                        busy = false,
-                        error = result.error,
-                        status = "failed",
-                        task = null,
-                    )
-                }
-                animatePlanRemoval()
-            } else {
-                val status = result.outcome?.optString("status").orEmpty()
-                // The run is over: drop any half-streamed placeholder so only
-                // the final answer remains, and clear the transient status.
-                finishStreaming()
-                _state.update {
-                    it.copy(
-                        busy = false,
-                        status = status.ifBlank { "completed" },
-                        task = null,
-                    )
-                }
-                animatePlanRemoval()
-                if (status == "awaiting_approval") {
-                    appendNotice(
-                        "A tool needed approval that was not granted. Change the permission mode " +
-                            "in Settings or retry.",
-                    )
-                }
+            executePrompt(prompt)
+        }
+    }
+
+    fun editMessage(message: ChatItem.User, text: String) = retryFromMessage(message, text)
+
+    fun redoMessage(message: ChatItem.User) = retryFromMessage(message, message.text)
+
+    fun deleteMessage(message: ChatItem.User) = retryFromMessage(message, null)
+
+    private fun retryFromMessage(message: ChatItem.User, prompt: String?) {
+        val id = sessionId ?: return
+        val index = message.messageIndex ?: return
+        if (_state.value.busy || prompt?.isBlank() == true) return
+        val position = _state.value.items.indexOfFirst { it.id == message.id }
+        if (position < 0) return
+        clearBuffer()
+        viewModelScope.launch {
+            if (!container.truncateSessionMessages(id, index)) {
+                _state.update { it.copy(error = "Could not update this message. Reload the session and try again.") }
+                return@launch
+            }
+            val prefix = withoutPlanItems(_state.value.items.take(position))
+            if (prompt == null) {
+                _state.update { it.copy(items = prefix, task = null, usage = Usage()) }
+                return@launch
+            }
+            val replacement = ChatItem.User(
+                id = "user-${UUID.randomUUID()}",
+                text = prompt.trim(),
+                messageIndex = index,
+            )
+            _state.update {
+                it.copy(
+                    items = prefix + replacement,
+                    error = null,
+                    status = "thinking",
+                    task = null,
+                    busy = true,
+                )
+            }
+            executePrompt(prompt.trim())
+        }
+    }
+
+    private suspend fun executePrompt(prompt: String) {
+        val result = container.runAgent(sessionId, prompt)
+        if (result.sessionId != null && sessionId == null) {
+            sessionId = result.sessionId
+            _state.update { it.copy(sessionId = result.sessionId) }
+        }
+        if (!result.ok) {
+            finishStreaming()
+            _state.update {
+                it.copy(
+                    busy = false,
+                    error = result.error,
+                    status = "failed",
+                    task = null,
+                )
+            }
+            animatePlanRemoval()
+        } else {
+            val status = result.outcome?.optString("status").orEmpty()
+            finishStreaming()
+            _state.update {
+                it.copy(
+                    busy = false,
+                    status = status.ifBlank { "completed" },
+                    task = null,
+                )
+            }
+            animatePlanRemoval()
+            if (status == "awaiting_approval") {
+                appendNotice(
+                    "A tool needed approval that was not granted. Change the permission mode " +
+                        "in Settings or retry.",
+                )
             }
         }
     }

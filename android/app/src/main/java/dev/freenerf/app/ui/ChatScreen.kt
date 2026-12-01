@@ -14,6 +14,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +60,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.NorthEast
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.AlertDialog
@@ -129,7 +132,7 @@ import android.graphics.BitmapFactory
  * document text, and tool calls are tonal cards. There are no user avatars and
  * no "You" bubbles; history lives in the Sessions tab.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun ChatScreen(
     container: AppContainer,
@@ -150,6 +153,10 @@ fun ChatScreen(
     var renameOpen by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
     var confirmClear by remember { mutableStateOf(false) }
+    var selectedMessage by remember { mutableStateOf<ChatItem.User?>(null) }
+    var editingMessage by remember { mutableStateOf<ChatItem.User?>(null) }
+    var messageToDelete by remember { mutableStateOf<ChatItem.User?>(null) }
+    var composerBeforeEdit by rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(
@@ -326,32 +333,71 @@ fun ChatScreen(
             )
         },
         bottomBar = {
-            Composer(
-                value = input,
-                onValueChange = { input = it },
-                busy = state.busy,
-                attachment = attachment,
-                onAttach = { attachmentPicker.launch(arrayOf("*/*")) },
-                onClearAttachment = { attachment = null },
-                onSend = {
-                    val text = buildString {
-                        append(input.trim())
-                        attachment?.let {
-                            if (isNotEmpty()) append("\n\n")
-                            append("[Attached file: $it]")
+            Column {
+                editingMessage?.let { message ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(Icons.Filled.Edit, contentDescription = null)
+                            Column(Modifier.weight(1f)) {
+                                Text("Editing message", style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    "Sending will regenerate the AI reply and remove later messages.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    input = composerBeforeEdit
+                                    editingMessage = null
+                                },
+                            ) {
+                                Icon(Icons.Filled.Close, contentDescription = "Cancel editing")
+                            }
                         }
                     }
-                    if (text.isNotBlank()) {
-                        viewModel.send(text)
-                        input = ""
-                        attachment = null
-                    }
-                },
-                onStop = viewModel::stop,
-                usage = state.usage,
-                permissionMode = settings.permissionMode,
-                reserveSystemNavigationInset = reserveSystemNavigationInset,
-            )
+                }
+                Composer(
+                    value = input,
+                    onValueChange = { input = it },
+                    busy = state.busy,
+                    attachment = attachment,
+                    onAttach = { attachmentPicker.launch(arrayOf("*/*")) },
+                    onClearAttachment = { attachment = null },
+                    onSend = {
+                        val text = buildString {
+                            append(input.trim())
+                            attachment?.let {
+                                if (isNotEmpty()) append("\n\n")
+                                append("[Attached file: $it]")
+                            }
+                        }
+                        if (text.isNotBlank()) {
+                            val editing = editingMessage
+                            if (editing != null) {
+                                viewModel.editMessage(editing, text)
+                            } else {
+                                viewModel.send(text)
+                            }
+                            input = ""
+                            attachment = null
+                            editingMessage = null
+                        }
+                    },
+                    onStop = viewModel::stop,
+                    usage = state.usage,
+                    permissionMode = settings.permissionMode,
+                    reserveSystemNavigationInset = reserveSystemNavigationInset,
+                )
+            }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -427,7 +473,11 @@ fun ChatScreen(
                     contentType = { item -> item::class },
                 ) { item ->
                     when (item) {
-                        is ChatItem.User -> PromptBlock(item.text)
+                        is ChatItem.User -> PromptBlock(
+                            text = item.text,
+                            enabled = !state.busy && state.sessionId != null && item.messageIndex != null,
+                            onLongPress = { selectedMessage = item },
+                        )
                         is ChatItem.Plan -> AnimatedVisibility(
                             visible = !item.exiting,
                             exit = slideOutVertically(tween(260)) { -it } +
@@ -481,6 +531,84 @@ fun ChatScreen(
             },
             dismissButton = {
                 TextButton(onClick = { renameOpen = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    selectedMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { selectedMessage = null },
+            shape = MaterialTheme.shapes.extraLarge,
+            title = { Text("Message actions") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "Edit or rerun this message, or remove it from the conversation.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            composerBeforeEdit = input
+                            input = message.text
+                            editingMessage = message
+                            selectedMessage = null
+                        },
+                    ) {
+                        Icon(Icons.Filled.Edit, contentDescription = null)
+                        Spacer(Modifier.size(10.dp))
+                        Text("Edit", modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+                    }
+                    TextButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            viewModel.redoMessage(message)
+                            selectedMessage = null
+                        },
+                    ) {
+                        Icon(Icons.Filled.Refresh, contentDescription = null)
+                        Spacer(Modifier.size(10.dp))
+                        Text("Redo", modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+                    }
+                    TextButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            messageToDelete = message
+                            selectedMessage = null
+                        },
+                    ) {
+                        Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.size(10.dp))
+                        Text("Delete", modifier = Modifier.weight(1f), textAlign = TextAlign.Start, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { selectedMessage = null }) { Text("Cancel") }
+            },
+        )
+    }
+
+    messageToDelete?.let { message ->
+        AlertDialog(
+            onDismissRequest = { messageToDelete = null },
+            shape = MaterialTheme.shapes.extraLarge,
+            title = { Text("Delete this message?") },
+            text = {
+                Text("This also deletes every later user message and AI reply in this session.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteMessage(message)
+                        messageToDelete = null
+                    },
+                ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { messageToDelete = null }) { Text("Cancel") }
             },
         )
     }
@@ -607,8 +735,9 @@ private fun SessionStart(workspace: String, onSuggestion: (String) -> Unit) {
 }
 
 /** The instruction for this turn. A labeled block, not a messaging bubble. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PromptBlock(text: String) {
+private fun PromptBlock(text: String, enabled: Boolean, onLongPress: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         Surface(
             color = MaterialTheme.colorScheme.primaryContainer,
@@ -619,7 +748,14 @@ private fun PromptBlock(text: String) {
                 bottomEnd = 24.dp,
                 bottomStart = 24.dp,
             ),
-            modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(0.9f),
+            modifier = Modifier
+                .widthIn(max = 720.dp)
+                .fillMaxWidth(0.9f)
+                .combinedClickable(
+                    enabled = enabled,
+                    onClick = {},
+                    onLongClick = onLongPress,
+                ),
         ) {
             Column(
                 Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
@@ -632,13 +768,11 @@ private fun PromptBlock(text: String) {
                     letterSpacing = 0.8.sp,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
                 )
-                SelectionContainer {
-                    Text(
-                        text = text,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
             }
         }
     }

@@ -373,6 +373,48 @@ impl SessionStore {
         Ok(removed)
     }
 
+    pub fn truncate_messages(&self, session_id: &str, keep_count: u64) -> Result<usize> {
+        let mut conn = self.connect()?;
+        let tx = conn.transaction().map_err(Error::database)?;
+        let first_removed: Option<i64> = tx
+            .query_row(
+                "SELECT id FROM messages WHERE session_id = ?1 ORDER BY id ASC LIMIT 1 OFFSET ?2",
+                params![session_id, keep_count],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(Error::database)?;
+        let removed = if let Some(first_removed) = first_removed {
+            tx.execute(
+                "DELETE FROM messages WHERE session_id = ?1 AND id >= ?2",
+                params![session_id, first_removed],
+            )
+            .map_err(Error::database)?
+        } else if keep_count == 0 {
+            tx.execute(
+                "DELETE FROM messages WHERE session_id = ?1",
+                params![session_id],
+            )
+            .map_err(Error::database)?
+        } else {
+            0
+        };
+        if removed > 0 {
+            tx.execute(
+                "DELETE FROM tool_activity WHERE session_id = ?1",
+                params![session_id],
+            )
+            .map_err(Error::database)?;
+            tx.execute(
+                "UPDATE sessions SET updated_at = ?1 WHERE id = ?2",
+                params![now_rfc3339(), session_id],
+            )
+            .map_err(Error::database)?;
+        }
+        tx.commit().map_err(Error::database)?;
+        Ok(removed)
+    }
+
     pub fn message_count(&self, session_id: &str) -> Result<u64> {
         let conn = self.connect()?;
         let count: i64 = conn
@@ -527,6 +569,32 @@ mod tests {
         assert_eq!(found[0].id, id);
 
         assert_eq!(store.clear_messages(&id).unwrap(), 2);
+        assert_eq!(store.message_count(&id).unwrap(), 0);
+    }
+
+    #[test]
+    fn truncates_messages_after_the_kept_prefix() {
+        let (_dir, store) = store();
+        let id = store.create("Chat", "").unwrap();
+        store.add_message(&id, "user", "first", None).unwrap();
+        store.add_message(&id, "assistant", "answer", None).unwrap();
+        store.add_message(&id, "user", "second", None).unwrap();
+        store
+            .add_activity(&id, &serde_json::json!({"phase": "started"}), 10)
+            .unwrap();
+
+        assert_eq!(store.truncate_messages(&id, 2).unwrap(), 1);
+        assert_eq!(
+            store
+                .get_messages(&id)
+                .unwrap()
+                .iter()
+                .map(|message| message.content.as_str())
+                .collect::<Vec<_>>(),
+            vec!["first", "answer"],
+        );
+        assert!(store.get_activity(&id, 10).unwrap().is_empty());
+        assert_eq!(store.truncate_messages(&id, 0).unwrap(), 2);
         assert_eq!(store.message_count(&id).unwrap(), 0);
     }
 

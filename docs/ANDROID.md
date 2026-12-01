@@ -36,7 +36,7 @@ a JSON payload and returns `{"ok":true,"data":...}` or
 | `models.list` | Provider model catalog |
 | `tools.list` | Tool specifications |
 | `workspace.info`, `workspace.legacy_import` | Workspace summary; legacy DB import |
-| `session.*` | list/search/create/rename/delete/close/reopen/messages/activity/export/clear |
+| `session.*` | list/search/create/rename/delete/close/reopen/messages/activity/export/clear/truncate |
 | `task.*` | list/get/delete/resumable |
 | `agent.run`, `agent.cancel` | Run the agent synchronously (events streamed), cancel the active run |
 
@@ -61,7 +61,8 @@ loop, providers and shell execution.
   previews for workspace-contained image outputs, task plans inserted and
   updated beside their originating request, inline workspace diffs, tool cards
   with expandable args/output, usage counters, cancel button, session browser with
-  search/rename/close/delete, active task plans, animated settings
+  search/rename/close/delete, long-press message actions to edit, redo or delete
+  a turn and its later replies, active task plans, animated settings
   categories for providers, models, appearance, temperature, permissions and
   workspace, plus an optional swipe-in navigation drawer with recent sessions.
   Provider API keys are managed alongside provider configuration instead of
