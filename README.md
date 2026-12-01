@@ -2,6 +2,10 @@
   <img src="docs/a_clean_white_background_logo_image_a_simple_flat(1).png" alt="FreeNerf" width="520">
 </p>
 
+# Disclaimer
+
+This repo will now only accept the other one pull request, [IAmTerika](https://github.com/IAmTerika), and only update the version from the forked repo, [IAmTerika/freenerf](https://github.com/IAmTerika/freenerf). So when you are saying about the update, please update from the forked repo, this is just a copy from them although this repo is original. If you understand now and know what to do in here, just continue.
+
 # Freenerf
 
 Autonomous, multi-provider AI coding agent. It runs as a terminal UI — built
