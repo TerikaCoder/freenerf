@@ -1,4 +1,4 @@
-9<p align="center">
+<p align="center">
   <img src="docs/a_clean_white_background_logo_image_a_simple_flat(1).png" alt="FreeNerf" width="520">
 </p>
 
