@@ -6,6 +6,7 @@ import dev.freenerf.app.data.SecretStore
 import dev.freenerf.app.data.SettingsJson
 import dev.freenerf.app.data.SettingsRepository
 import dev.freenerf.app.net.FreeLlmKeepAliveService
+import dev.freenerf.app.net.InternetConnectivityMonitor
 import dev.freenerf.app.net.SshClient
 import dev.freenerf.app.net.SshConfig
 import dev.freenerf.app.net.SshDirectoryListing
@@ -40,6 +41,7 @@ data class AgentRun(
 class AppContainer(context: Context) : NativeBridgeCallbacks {
     val appContext: Context = context.applicationContext
 
+    val internetConnectivity = InternetConnectivityMonitor(appContext)
     val secrets = SecretStore(appContext)
     val settingsRepository = SettingsRepository(appContext, secrets)
     val settings = MutableStateFlow(settingsRepository.load())
@@ -51,6 +53,7 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
      */
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val settingsMutex = Mutex()
+    private val agentRunMutex = Mutex()
 
     /**
      * The folder the agent may edit. Defaults to app-private storage and can be
@@ -150,6 +153,9 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
     // ------------------------------------------------------------------
     override fun onEvent(json: String) {
         val event = runCatching { JSONObject(json) }.getOrNull() ?: return
+        _activeSession.value?.takeIf { it.isNotBlank() }?.let { sessionId ->
+            event.put("_session_id", sessionId)
+        }
         events.tryEmit(event)
     }
 
@@ -267,9 +273,9 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
         ).objects()
     }
 
-    suspend fun createSession(title: String = "New session"): JSONObject? =
+    suspend fun createSession(title: String = "New session"): JSONObject =
         withContext(Dispatchers.IO) {
-            Native.callOrNull(
+            Native.call(
                 "session.create",
                 rootPayload().put("title", title).put("workspace", workspace.absolutePath),
             )
@@ -358,6 +364,14 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
     // ------------------------------------------------------------------
     suspend fun runAgent(sessionId: String?, prompt: String): AgentRun =
         withContext(Dispatchers.IO) {
+            if (!agentRunMutex.tryLock()) {
+                return@withContext AgentRun(
+                    ok = false,
+                    sessionId = sessionId,
+                    outcome = null,
+                    error = "Another FreeNerf task is still running. Wait for it to finish before starting another.",
+                )
+            }
             val current = settings.value
             _busy.value = true
             _activeSession.value = sessionId ?: ""
@@ -393,6 +407,7 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
             } finally {
                 _busy.value = false
                 _activeSession.value = null
+                agentRunMutex.unlock()
             }
         }
 

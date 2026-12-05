@@ -24,7 +24,8 @@ data class SshConfig(
             (password.isNotBlank() || privateKey.isNotBlank())
 
     val label: String
-        get() = if (host.isBlank()) "not configured" else "$user@$host:$port"
+        get() = if (host.isBlank()) "not configured"
+        else formatSshWorkspaceLabel(user, remoteDir.ifBlank { "~" })
 }
 
 data class SshDirectoryListing(

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -47,6 +48,7 @@ import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
@@ -69,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.freenerf.app.AppContainer
+import dev.freenerf.app.net.formatSshWorkspaceLabel
 import dev.freenerf.app.update.AppRelease
 import dev.freenerf.app.update.UpdateManager
 import dev.freenerf.app.ui.components.FileBrowserDialog
@@ -109,6 +112,7 @@ fun RootScreen(container: AppContainer, updateManager: UpdateManager) {
     val sessionState by sessions.state.collectAsStateWithLifecycle()
     val chatState by chat.state.collectAsStateWithLifecycle()
     val updateState by updateManager.state.collectAsStateWithLifecycle()
+    val internetAvailable by container.internetConnectivity.isOnline.collectAsStateWithLifecycle()
     val pending by container.permissions.current.collectAsStateWithLifecycle()
     val stateHolder = rememberSaveableStateHolder()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -180,6 +184,11 @@ fun RootScreen(container: AppContainer, updateManager: UpdateManager) {
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.surface,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                topBar = {
+                    if (!internetAvailable) {
+                        OfflineBanner()
+                    }
+                },
                 bottomBar = {
                     if (!useRail && !drawerNavigation) {
                         NavigationBar(
@@ -273,6 +282,13 @@ fun RootScreen(container: AppContainer, updateManager: UpdateManager) {
                                     showNavigationDrawer = drawerNavigation,
                                     reserveSystemNavigationInset = useRail || drawerNavigation,
                                     onOpenNavigation = { scope.launch { drawerState.open() } },
+                                    onBrowseModels = { showModelBrowser = true },
+                                    onOpenPermissions = {
+                                        settingsCategoryRequest = 4
+                                        settingsNavigationRequest++
+                                        section = Section.Settings.key
+                                    },
+                                    onChooseWorkspace = { showWorkspaceChooser = true },
                                 )
                             }
                         }
@@ -379,10 +395,13 @@ fun RootScreen(container: AppContainer, updateManager: UpdateManager) {
                     NavigationDrawerItem(
                         label = {
                             Column {
-                                Text("SSH host")
+                                Text("SSH workspace")
                                 Text(
                                     if (settings.sshConfigured) {
-                                        "${settings.sshUser}@${settings.sshHost}:${settings.sshRemoteDir.ifBlank { "~" }}"
+                                        formatSshWorkspaceLabel(
+                                            settings.sshUser,
+                                            settings.sshRemoteDir,
+                                        )
                                     } else {
                                         "Configure a host in Settings → SSH"
                                     },
@@ -637,6 +656,37 @@ private fun NavigationDrawerContent(
             icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
             modifier = Modifier.padding(horizontal = 12.dp),
         )
+    }
+}
+
+@Composable
+private fun OfflineBanner() {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(Icons.Filled.Warning, contentDescription = null)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    "No internet connection",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    "Check Wi-Fi or mobile data. Online features may be unavailable.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
     }
 }
 

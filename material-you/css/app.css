@@ -1646,11 +1646,24 @@ body {
   padding: 8px var(--md-sys-spacing-4);
   color: var(--md-sys-color-on-surface);
   text-decoration: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border: 0;
+  background: transparent;
 }
 
 .about-profile:hover,
 .about-contributor:hover {
   background: var(--md-sys-color-surface-container);
+}
+
+.about-profile {
+  width: 100%;
+}
+
+.about-contributor {
+  width: 100%;
 }
 
 .about-profile img,
@@ -1709,6 +1722,65 @@ body {
 .about-loading {
   margin: 0;
   padding: 0 var(--md-sys-spacing-4) var(--md-sys-spacing-3);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.about-dialog {
+  width: min(760px, calc(100vw - 48px));
+  max-width: 760px;
+}
+
+.about-dialog .md-dialog__form {
+  max-height: 85vh;
+  overflow-y: auto;
+}
+
+.about-person__role {
+  margin: 0;
+  color: var(--md-sys-color-primary);
+  font-weight: 600;
+}
+
+.about-person__bio {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.about-person__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.about-history {
+  max-height: min(60vh, 640px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.about-history__group + .about-history__group {
+  margin-top: var(--md-sys-spacing-4);
+  padding-top: var(--md-sys-spacing-3);
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.about-history__group h3 {
+  margin: 0 0 var(--md-sys-spacing-2);
+}
+
+.about-history__release {
+  padding: var(--md-sys-spacing-3) 0;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.about-history__release h4,
+.about-history__release p {
+  margin: 0 0 var(--md-sys-spacing-2);
+}
+
+.about-history__release p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   color: var(--md-sys-color-on-surface-variant);
 }
 

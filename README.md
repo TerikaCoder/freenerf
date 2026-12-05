@@ -209,7 +209,7 @@ Exit codes: `0` completed, `2` partial/awaiting approval, `3` failed/blocked,
 | `Alt+↑` / `Alt+↓` | Browse prompt history |
 | `/` | Slash-command suggestions |
 | `Esc` | Cancel the running agent / close a dialog |
-| `Ctrl+P` | Settings Center |
+| `Ctrl+S` | Settings Center |
 | `Ctrl+O` | Model Explorer |
 | `Ctrl+N` | New session |
 | `Ctrl+H` | Session history |
@@ -291,13 +291,10 @@ stored in the browser profile. The landing page and settings reflow for phones
 while the desktop layout remains unchanged. Account sign-in and a per-user
 credential vault require a separately hosted authenticated backend with
 per-user authorization and encrypted server-side storage; browser storage is
-not suitable for API keys or SSH secrets. The landing page displays a
-disclaimer that the web experience is a preview and currently has no hosted
-AI-agent/account backend. A browser cannot open an SSH session by itself;
-online coding also requires a trusted agent gateway.
+not suitable for API keys or SSH secrets.
+We are also have no money to do this ourself, so if we can fix this, we'll pronounce you later!
 
-Hosted preview: [iamterika.github.io/freenerf](https://iamterika.github.io/freenerf/)
-(published from the `gh-pages` branch).
+Preview: [iamterika.github.io/freenerf](https://iamterika.github.io/freenerf/)
 
 To preview it locally, serve the repository root with any static HTTP server
 (for example, `python -m http.server 8000`) and open `/material-you/`.
@@ -457,6 +454,8 @@ Issues tab.
   rather than mounting them. SSH requires a reachable host and either a
   password or a private key.
 - The Android app is still in development, and its not the final product. Be patient for the final one.
+- We all know this is not, NOT Material You UI, we'll try to remake UI later.
+- The TUI(a.k.a freenerf in terminal) will NOT change the version for a while(until theres update of the terminal version).
 
 ## License
 

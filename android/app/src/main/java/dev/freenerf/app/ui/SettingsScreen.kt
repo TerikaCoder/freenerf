@@ -108,6 +108,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -123,6 +124,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.freenerf.app.AppContainer
 import dev.freenerf.app.BuildConfig
 import dev.freenerf.app.LauncherIconManager
+import dev.freenerf.app.net.compactSshPath
+import dev.freenerf.app.net.formatSshWorkspaceLabel
 import dev.freenerf.app.R
 import dev.freenerf.app.data.AppSettings
 import dev.freenerf.app.storage.StorageAccess
@@ -155,10 +158,18 @@ private data class SettingsCategory(
 
 private data class GitHubContributor(
     val login: String,
+    val displayName: String,
     val profileUrl: String,
     val avatarUrl: String,
     val contributions: Int,
+    val role: String,
+    val bio: String,
+    val socialLinks: List<GitHubSocialLink> = emptyList(),
+    val profileLoaded: Boolean = false,
+    val profileError: String = "",
 )
+
+private data class GitHubSocialLink(val label: String, val url: String)
 
 private data class GitHubReleaseDetails(
     val tag: String,
@@ -167,13 +178,20 @@ private data class GitHubReleaseDetails(
     val url: String,
 )
 
+private data class GitHubReleaseGroup(
+    val repository: String,
+    val releases: List<GitHubReleaseDetails>,
+    val error: String? = null,
+)
+
 private data class GitHubAboutInfo(
     val description: String,
+    val upstreamDescription: String,
     val owner: String,
-    val ownerProfileUrl: String,
     val ownerAvatarUrl: String,
     val contributors: List<GitHubContributor>,
     val installedRelease: GitHubReleaseDetails,
+    val releaseHistory: List<GitHubReleaseGroup>,
 )
 
 private val SETTINGS_CATEGORIES = listOf(
@@ -705,38 +723,6 @@ private fun AppearanceTab(
     notify: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val customIconPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent(),
-    ) { imageUri ->
-        if (imageUri != null) {
-            scope.launch {
-                val requested = try {
-                    val icon = withContext(Dispatchers.IO) {
-                        LauncherIconManager.createCustomShortcutIcon(context, imageUri)
-                    }
-                    try {
-                        LauncherIconManager.requestCustomShortcut(context, icon)
-                    } finally {
-                        icon.recycle()
-                    }
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    notify("Could not apply the custom icon: ${error.message ?: "Unknown error"}")
-                    return@launch
-                }
-                notify(
-                    if (requested) {
-                        "Confirm the FreeNerf shortcut on your home screen."
-                    } else {
-                        "The launcher did not accept the custom icon shortcut."
-                    },
-                )
-            }
-        }
-    }
-
     ScrollPage {
         SettingCard("Theme Studio") {
             Text(
@@ -939,20 +925,15 @@ private fun AppearanceTab(
             )
         }
 
-        SettingCard("Custom home-screen icon") {
+        SettingCard("Launcher icon limitation") {
             Text(
-                "Choose an image to use behind the FreeNerf lightning mark. Android will " +
-                    "ask before adding a FreeNerf shortcut to your home screen. Android " +
-                    "doesn't allow apps to replace their app-drawer icon with an uploaded image.",
+                "The colour presets above change FreeNerf's actual launcher icon and keep " +
+                    "the lightning mark. Android does not let an installed app replace its " +
+                    "launcher icon with an arbitrary uploaded image; doing that would only " +
+                    "create a separate home-screen shortcut, so FreeNerf will not add one.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedButton(
-                onClick = { customIconPicker.launch("image/*") },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Choose image and add shortcut")
-            }
         }
 
         SettingCard("Custom accent") {
@@ -1613,6 +1594,7 @@ private fun WorkspaceTab(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showBrowser by remember { mutableStateOf(false) }
+    var showSshDirectoryPicker by remember { mutableStateOf(false) }
     var storageGranted by remember { mutableStateOf(container.hasStorageAccess()) }
 
     // Granting All files access happens in the system settings app; re-read the
@@ -1693,35 +1675,94 @@ private fun WorkspaceTab(
     }
 
     ScrollPage {
-        SettingCard("Current workspace") {
+        SettingCard("Workspace type") {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
+            ) {
+                FilterChip(
+                    selected = settings.workspaceMode != "ssh",
+                    onClick = {
+                        apply(settings.copy(workspaceMode = "android"), null)
+                    },
+                    label = { Text("Android folder") },
+                )
+                FilterChip(
+                    selected = settings.workspaceMode == "ssh",
+                    onClick = {
+                        if (settings.sshEnabled && settings.sshConfigured) {
+                            apply(settings.copy(workspaceMode = "ssh"), null)
+                        } else {
+                            notify("Enable and configure SSH in Settings → SSH first")
+                        }
+                    },
+                    label = { Text("SSH folder") },
+                )
+            }
             Text(
-                container.workspace.absolutePath,
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-            )
-            Text(
-                "The agent may read and write only inside this folder. Pick any folder " +
-                    "under /sdcard to work on real device files.",
+                "Choose where the agent reads and edits files. Android folders use " +
+                    "device storage; SSH folders use the remote host.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { showBrowser = true }) {
-                    Icon(Icons.Filled.FolderOpen, contentDescription = null)
-                    Spacer(Modifier.size(6.dp))
-                    Text("Browse storage")
-                }
+        }
+
+        SettingCard("Current workspace") {
+            if (settings.workspaceMode == "ssh") {
+                Text(
+                    formatSshWorkspaceLabel(settings.sshUser, settings.sshRemoteDir),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontFamily = FontFamily.Monospace,
+                )
+                Text(
+                    "The agent works in this remote directory. Browse to choose a different folder.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 OutlinedButton(
                     onClick = {
-                        container.setWorkspace("").fold(
-                            {
-                                notify("Workspace: ${it.absolutePath}")
-                                onWorkspaceChanged()
-                            },
-                            { notify("Could not use the private folder: ${it.message}") },
-                        )
+                        if (settings.sshEnabled && settings.sshConfigured) {
+                            showSshDirectoryPicker = true
+                        } else {
+                            notify("Enable and configure SSH in Settings → SSH first")
+                        }
                     },
-                ) { Text("App-private") }
+                ) {
+                    Icon(Icons.Filled.FolderOpen, contentDescription = null)
+                    Spacer(Modifier.size(6.dp))
+                    Text("Choose remote folder")
+                }
+            } else {
+                Text(
+                    container.workspace.absolutePath,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                )
+                Text(
+                    "The agent may read and write only inside this folder. Pick any folder " +
+                        "under /sdcard to work on real device files.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { showBrowser = true }) {
+                        Icon(Icons.Filled.FolderOpen, contentDescription = null)
+                        Spacer(Modifier.size(6.dp))
+                        Text("Choose folder")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            container.setWorkspace("").fold(
+                                {
+                                    apply(settings.copy(workspaceMode = "android"), null)
+                                    notify("Workspace: ${it.absolutePath}")
+                                    onWorkspaceChanged()
+                                },
+                                { notify("Could not use the private folder: ${it.message}") },
+                            )
+                        },
+                    ) { Text("App-private") }
+                }
             }
         }
 
@@ -1796,6 +1837,7 @@ private fun WorkspaceTab(
                 showBrowser = false
                 container.setWorkspace(folder.absolutePath).fold(
                     {
+                        apply(container.settings.value.copy(workspaceMode = "android"), null)
                         notify("Workspace: ${it.name}")
                         onWorkspaceChanged()
                     },
@@ -1807,6 +1849,7 @@ private fun WorkspaceTab(
                 val parent = file.parentFile ?: file
                 container.setWorkspace(parent.absolutePath).fold(
                     {
+                        apply(container.settings.value.copy(workspaceMode = "android"), null)
                         notify("Workspace: ${parent.name} (${file.name} selected)")
                         onWorkspaceChanged()
                     },
@@ -1816,6 +1859,26 @@ private fun WorkspaceTab(
             onDismiss = { showBrowser = false },
             startDirectory = StorageAccess.roots(context)
                 .firstOrNull { it.isDirectory && it.absolutePath.startsWith("/storage") },
+        )
+    }
+
+    if (showSshDirectoryPicker) {
+        SshDirectoryPickerDialog(
+            initialPath = settings.sshRemoteDir,
+            loadDirectory = container::listSshDirectories,
+            onSelect = { selected ->
+                apply(
+                    settings.copy(
+                        sshRemoteDir = selected,
+                        workspaceMode = "ssh",
+                    ),
+                    null,
+                )
+                showSshDirectoryPicker = false
+                notify("SSH workspace set to ${formatSshWorkspaceLabel(settings.sshUser, selected)}")
+                onWorkspaceChanged()
+            },
+            onDismiss = { showSshDirectoryPicker = false },
         )
     }
 }
@@ -1983,8 +2046,12 @@ private fun SshTab(
         }
 
         SettingCard("Connection") {
-            InfoRow("Target", if (host.isBlank()) "not configured" else "$user@$host:$port")
-            InfoRow("Remote dir", remoteDir.ifBlank { "home" })
+            InfoRow(
+                "Target",
+                if (host.isBlank()) "not configured"
+                else formatSshWorkspaceLabel(user, remoteDir.ifBlank { "~" }),
+            )
+            InfoRow("Remote dir", compactSshPath(remoteDir.ifBlank { "~" }))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = {
@@ -2065,8 +2132,62 @@ private fun AboutTab(container: AppContainer, updateManager: UpdateManager) {
     var info by remember { mutableStateOf<JSONObject?>(null) }
     var github by remember { mutableStateOf<GitHubAboutInfo?>(null) }
     var githubError by remember { mutableStateOf<String?>(null) }
+    var selectedContributor by remember { mutableStateOf<GitHubContributor?>(null) }
+    var contributorProfiles by remember { mutableStateOf<Map<String, GitHubContributor>>(emptyMap()) }
+    var profileLoading by remember { mutableStateOf(false) }
+    var showReleaseHistory by remember { mutableStateOf(false) }
     val updateState by updateManager.state.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
+
+    fun openContributor(contributor: GitHubContributor) {
+        selectedContributor = contributorProfiles[contributor.login] ?: contributor
+    }
+
+    LaunchedEffect(selectedContributor?.login) {
+        val contributor = selectedContributor ?: return@LaunchedEffect
+        if (contributor.profileLoaded) return@LaunchedEffect
+        profileLoading = true
+        try {
+            val (profile, socialAccounts) = coroutineScope {
+                val profileRequest = async(Dispatchers.IO) {
+                    readGitHubObject("$GITHUB_API_ROOT/users/${contributor.login}")
+                }
+                val socialRequest = async(Dispatchers.IO) {
+                    try {
+                        readGitHubArray("$GITHUB_API_ROOT/users/${contributor.login}/social_accounts")
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                profileRequest.await() to socialRequest.await()
+            }
+            val links = buildGitHubSocialLinks(profile, socialAccounts)
+            val updated = contributor.copy(
+                displayName = profile.optString("name").trim().ifBlank { contributor.login },
+                avatarUrl = profile.optString("avatar_url").trim()
+                    .takeIf { it.startsWith("https://avatars.githubusercontent.com/") }
+                    ?: contributor.avatarUrl,
+                bio = profile.optString("bio").trim(),
+                socialLinks = links,
+                profileLoaded = true,
+            )
+            contributorProfiles = contributorProfiles + (updated.login to updated)
+            selectedContributor = updated
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            val updated = contributor.copy(
+                profileLoaded = true,
+                profileError = failure.message ?: "GitHub profile details could not be loaded.",
+            )
+            contributorProfiles = contributorProfiles + (updated.login to updated)
+            selectedContributor = updated
+        } finally {
+            profileLoading = false
+        }
+    }
 
     LaunchedEffect(Unit) {
         if (updateState.availableRelease == null && !updateState.checking) {
@@ -2083,12 +2204,20 @@ private fun AboutTab(container: AppContainer, updateManager: UpdateManager) {
     }
 
     ScrollPage {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            shape = MaterialTheme.shapes.extraLarge,
-        ) {
+        if (selectedContributor != null) {
+            ContributorProfilePage(
+                contributor = selectedContributor!!,
+                loading = profileLoading,
+                onBack = { selectedContributor = null },
+                onOpenUrl = { uriHandler.openUri(it) },
+            )
+        } else {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                shape = MaterialTheme.shapes.extraLarge,
+            ) {
             Row(
                 Modifier.fillMaxWidth().padding(20.dp),
                 verticalAlignment = Alignment.Top,
@@ -2179,21 +2308,39 @@ private fun AboutTab(container: AppContainer, updateManager: UpdateManager) {
                     Text("View installed version release")
                 }
             }
+            OutlinedButton(
+                onClick = { showReleaseHistory = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.Code, contentDescription = null)
+                Spacer(Modifier.size(8.dp))
+                Text("Browse all version changelogs")
+            }
         }
 
         SettingCard("Project on GitHub") {
             val contributorInfo = github
             GitHubProfileRow(
                 login = github?.owner ?: "IAmTerika",
-                detail = "Repository owner",
+                detail = "Fork owner and maintainer",
                 avatarUrl = github?.ownerAvatarUrl.orEmpty(),
-                onClick = { uriHandler.openUri(github?.ownerProfileUrl ?: GITHUB_OWNER_URL) },
+                onClick = {
+                    openContributor(
+                        contributorInfo?.contributors?.firstOrNull { it.login == "IAmTerika" }
+                            ?: emptyGitHubProfile("IAmTerika", "Fork owner and maintainer"),
+                    )
+                },
             )
             GitHubProfileRow(
                 login = "TerikaCoder",
-                detail = "Creator",
-                avatarUrl = "",
-                onClick = { uriHandler.openUri(GITHUB_AUTHOR_URL) },
+                detail = "Original FreeNerf creator",
+                avatarUrl = contributorInfo?.contributors?.firstOrNull { it.login == "TerikaCoder" }?.avatarUrl.orEmpty(),
+                onClick = {
+                    openContributor(
+                        contributorInfo?.contributors?.firstOrNull { it.login == "TerikaCoder" }
+                            ?: emptyGitHubProfile("TerikaCoder", "Original FreeNerf creator and upstream author"),
+                    )
+                },
             )
             TextButton(onClick = { uriHandler.openUri(GITHUB_REPOSITORY_URL) }) {
                 Icon(Icons.Filled.Code, contentDescription = null)
@@ -2205,7 +2352,7 @@ private fun AboutTab(container: AppContainer, updateManager: UpdateManager) {
                 Icon(Icons.Filled.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.size(8.dp))
                 Text(
-                    contributorInfo?.let { "Contributors · ${it.contributors.size}" } ?: "Contributors",
+                    contributorInfo?.let { "Project contributors · ${it.contributors.size}" } ?: "Project contributors",
                     style = MaterialTheme.typography.titleSmall,
                 )
             }
@@ -2229,12 +2376,33 @@ private fun AboutTab(container: AppContainer, updateManager: UpdateManager) {
                     items(contributorInfo.contributors, key = { it.login }) { contributor ->
                         GitHubProfileRow(
                             login = contributor.login,
-                            detail = "${contributor.contributions} contributions",
+                            detail = "${contributor.role} · ${contributor.contributions} contributions",
                             avatarUrl = contributor.avatarUrl,
-                            onClick = { uriHandler.openUri(contributor.profileUrl) },
+                            onClick = { openContributor(contributor) },
                         )
                     }
                 }
+            }
+            HorizontalDivider()
+            Text(
+                "Original project: TerikaCoder/freenerf",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                github?.upstreamDescription
+                    ?: "The original repository is preserved as the upstream project.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "Development credit: TerikaCoder, IAmTerika, and GitHub Copilot (AI coding assistant).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onClick = { uriHandler.openUri(GITHUB_UPSTREAM_REPOSITORY_URL) }) {
+                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
+                Spacer(Modifier.size(8.dp))
+                Text("Open original repository")
             }
         }
 
@@ -2252,7 +2420,191 @@ private fun AboutTab(container: AppContainer, updateManager: UpdateManager) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            }
         }
+    }
+
+    if (showReleaseHistory) {
+        AlertDialog(
+            onDismissRequest = { showReleaseHistory = false },
+            title = { Text("Release changelogs") },
+            text = {
+                val releaseGroups = github?.releaseHistory.orEmpty()
+                if (releaseGroups.isEmpty()) {
+                    Text(githubError ?: "Loading release history…")
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(releaseGroups, key = { it.repository }) { group ->
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(group.repository, style = MaterialTheme.typography.titleSmall)
+                                if (group.error != null) {
+                                    Text(
+                                        "Could not load releases: ${group.error}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                } else if (group.releases.isEmpty()) {
+                                    Text(
+                                        "No public releases were found.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                } else {
+                                    group.releases.forEach { release ->
+                                        HorizontalDivider()
+                                        Text(
+                                            "${release.title} · ${release.tag}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                        )
+                                        Text(
+                                            release.changelog,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        TextButton(onClick = { uriHandler.openUri(release.url) }) {
+                                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
+                                            Spacer(Modifier.size(8.dp))
+                                            Text("Open release")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showReleaseHistory = false }) { Text("Close") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ContributorProfilePage(
+    contributor: GitHubContributor,
+    loading: Boolean,
+    onBack: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+) {
+    val avatar by produceState<ImageBitmap?>(initialValue = null, key1 = contributor.avatarUrl) {
+        value = withContext(Dispatchers.IO) { loadGitHubAvatar(contributor.avatarUrl) }
+    }
+
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        TextButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+            Spacer(Modifier.size(8.dp))
+            Text("Back to About")
+        }
+        Surface(
+            modifier = Modifier.size(72.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        ) {
+            if (avatar != null) {
+                Image(
+                    bitmap = avatar!!,
+                    contentDescription = "${contributor.login} GitHub avatar",
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(36.dp))
+                }
+            }
+        }
+        Text(
+            contributor.displayName.ifBlank { contributor.login },
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            "@${contributor.login} · ${contributor.role}",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        HorizontalDivider()
+        when {
+            loading -> Text(
+                "Loading public GitHub profile…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            contributor.profileError.isNotBlank() -> Text(
+                contributor.profileError,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+            contributor.bio.isBlank() -> Text(
+                "No public GitHub bio is available.",
+                style = MaterialTheme.typography.bodyMedium,
+                fontStyle = FontStyle.Italic,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            else -> Text(
+                "\"${contributor.bio}\"",
+                style = MaterialTheme.typography.bodyLarge,
+                fontStyle = FontStyle.Italic,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        HorizontalDivider()
+        Text("Public links", style = MaterialTheme.typography.titleMedium)
+        if (loading) {
+            Text(
+                "Checking GitHub for public social links…",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            contributor.socialLinks.forEach { link ->
+                GitHubSocialLinkRow(link = link, onClick = { onOpenUrl(link.url) })
+            }
+            if (contributor.socialLinks.isEmpty() && contributor.profileError.isBlank()) {
+                Text(
+                    "No public social links are listed on this GitHub profile.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        GitHubSocialLinkRow(
+            link = GitHubSocialLink("GitHub profile", contributor.profileUrl),
+            onClick = { onOpenUrl(contributor.profileUrl) },
+        )
+    }
+}
+
+@Composable
+private fun GitHubSocialLinkRow(link: GitHubSocialLink, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            link.label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Icon(
+            Icons.AutoMirrored.Filled.OpenInNew,
+            contentDescription = "Open ${link.label}",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 
@@ -2333,6 +2685,9 @@ private suspend fun fetchGitHubAboutInfo(): GitHubAboutInfo = coroutineScope {
     val repository = async(Dispatchers.IO) {
         readGitHubObject("$GITHUB_API_ROOT/repos/IAmTerika/freenerf")
     }
+    val upstreamRepository = async(Dispatchers.IO) {
+        readGitHubObject("$GITHUB_API_ROOT/repos/TerikaCoder/freenerf")
+    }
     val contributors = async(Dispatchers.IO) {
         readGitHubArray("$GITHUB_API_ROOT/repos/IAmTerika/freenerf/contributors?per_page=100")
     }
@@ -2341,41 +2696,59 @@ private suspend fun fetchGitHubAboutInfo(): GitHubAboutInfo = coroutineScope {
             "$GITHUB_API_ROOT/repos/IAmTerika/freenerf/releases/tags/v${BuildConfig.VERSION_NAME}",
         )
     }
+    val upstreamContributors = async(Dispatchers.IO) {
+        readGitHubArray("$GITHUB_API_ROOT/repos/TerikaCoder/freenerf/contributors?per_page=100")
+    }
+    val forkReleaseHistory = async(Dispatchers.IO) {
+        fetchGitHubReleaseGroup("IAmTerika/freenerf")
+    }
+    val upstreamReleaseHistory = async(Dispatchers.IO) {
+        fetchGitHubReleaseGroup("TerikaCoder/freenerf")
+    }
 
     val repositoryJson = repository.await()
+    val upstreamRepositoryJson = upstreamRepository.await()
     val owner = repositoryJson.optJSONObject("owner")
         ?: throw IOException("GitHub did not return repository owner details.")
     val contributorArray = contributors.await()
-    val contributorList = buildList {
-        for (index in 0 until contributorArray.length()) {
-            val item = contributorArray.optJSONObject(index) ?: continue
+    val upstreamContributorArray = upstreamContributors.await()
+    val contributorCounts = linkedMapOf<String, Int>()
+    val avatarUrls = linkedMapOf<String, String>()
+    listOf(contributorArray, upstreamContributorArray).forEach { array ->
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
             val login = item.optString("login").trim()
-            val profileUrl = item.optString("html_url").trim()
-            if (login.isNotEmpty() && profileUrl.startsWith("https://github.com/")) {
-                add(
-                    GitHubContributor(
-                        login = login,
-                        profileUrl = profileUrl,
-                        avatarUrl = item.optString("avatar_url").trim()
-                            .takeIf { it.startsWith("https://avatars.githubusercontent.com/") }
-                            .orEmpty(),
-                        contributions = item.optInt("contributions"),
-                    ),
-                )
-            }
+            if (!login.matches(Regex("[A-Za-z0-9-]+"))) continue
+            contributorCounts[login] = (contributorCounts[login] ?: 0) + item.optInt("contributions")
+            item.optString("avatar_url").trim()
+                .takeIf { it.startsWith("https://avatars.githubusercontent.com/") }
+                ?.let { avatarUrls.putIfAbsent(login, it) }
         }
     }
+    contributorCounts.putIfAbsent("IAmTerika", 0)
+    contributorCounts.putIfAbsent("TerikaCoder", 0)
+    val contributorList = contributorCounts.map { (login, contributionCount) ->
+        GitHubContributor(
+            login = login,
+            displayName = login,
+            profileUrl = "https://github.com/$login",
+            avatarUrl = avatarUrls[login].orEmpty(),
+            contributions = contributionCount,
+            role = aboutRole(login),
+            bio = "",
+        )
+    }
+
     val releaseJson = release.await()
     val releaseUrl = releaseJson.optString("html_url").trim()
-        .takeIf { it.startsWith("https://github.com/") }
+        .takeIf { it.startsWith("https://github.com/IAmTerika/freenerf/releases/") }
         ?: throw IOException("GitHub returned an invalid release link.")
 
     GitHubAboutInfo(
         description = repositoryJson.optString("description").trim(),
+        upstreamDescription = upstreamRepositoryJson.optString("description").trim()
+            .ifBlank { "Original FreeNerf project repository." },
         owner = owner.optString("login").ifBlank { "IAmTerika" },
-        ownerProfileUrl = owner.optString("html_url")
-            .takeIf { it.startsWith("https://github.com/") }
-            ?: GITHUB_OWNER_URL,
         ownerAvatarUrl = owner.optString("avatar_url").trim()
             .takeIf { it.startsWith("https://avatars.githubusercontent.com/") }
             .orEmpty(),
@@ -2388,7 +2761,120 @@ private suspend fun fetchGitHubAboutInfo(): GitHubAboutInfo = coroutineScope {
                 .ifBlank { "No changelog was provided for this release." },
             url = releaseUrl,
         ),
+        releaseHistory = listOf(
+            forkReleaseHistory.await(),
+            upstreamReleaseHistory.await(),
+        ),
     )
+}
+
+private suspend fun fetchGitHubReleaseGroup(repository: String): GitHubReleaseGroup {
+    return try {
+        val releases = withContext(Dispatchers.IO) {
+            readGitHubArray("$GITHUB_API_ROOT/repos/$repository/releases?per_page=100")
+        }
+        val details = buildList {
+            for (index in 0 until releases.length()) {
+                val item = releases.optJSONObject(index) ?: continue
+                val url = item.optString("html_url").trim()
+                    .takeIf { it.startsWith("https://github.com/$repository/releases/") }
+                    ?: continue
+                add(
+                    GitHubReleaseDetails(
+                        tag = item.optString("tag_name").trim(),
+                        title = item.optString("name").trim().ifBlank { "FreeNerf release" },
+                        changelog = item.optString("body").trim()
+                            .ifBlank { "No changelog was provided for this release." },
+                        url = url,
+                    ),
+                )
+            }
+        }
+        GitHubReleaseGroup(repository = repository, releases = details)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        GitHubReleaseGroup(
+            repository = repository,
+            releases = emptyList(),
+            error = failure.message ?: "GitHub request failed.",
+        )
+    }
+}
+
+private fun aboutRole(login: String): String = when (login.lowercase()) {
+    "iamterika" -> "Fork owner and maintainer"
+    "terikacoder" -> "Original FreeNerf creator and upstream author"
+    else -> "FreeNerf contributor"
+}
+
+private fun buildGitHubSocialLinks(
+    profile: JSONObject,
+    socialAccounts: JSONArray?,
+): List<GitHubSocialLink> = buildList {
+    val seen = mutableSetOf<String>()
+    fun addLink(label: String, rawUrl: String) {
+        val url = validExternalUrl(rawUrl) ?: return
+        if (seen.add(url.trimEnd('/').lowercase())) {
+            add(GitHubSocialLink(label = label, url = url))
+        }
+    }
+
+    addLink("Website / blog", profile.optString("blog").trim())
+    profile.optString("twitter_username").trim()
+        .takeIf { it.matches(Regex("[A-Za-z0-9_]{1,15}")) }
+        ?.let { addLink("X · @$it", "https://x.com/$it") }
+
+    if (socialAccounts != null) {
+        for (index in 0 until socialAccounts.length()) {
+            val account = socialAccounts.optJSONObject(index) ?: continue
+            val url = account.optString("url").trim()
+            val provider = account.optString("provider").trim()
+            addLink(socialProviderLabel(provider, url), url)
+        }
+    }
+}
+
+private fun socialProviderLabel(provider: String, rawUrl: String): String {
+    val label = when (provider.lowercase()) {
+        "generic", "" -> {
+            val host = validExternalUrl(rawUrl)?.let { java.net.URI(it).host }
+                .orEmpty()
+                .removePrefix("www.")
+                .substringBefore('.')
+            host.replaceFirstChar { it.uppercase() }.ifBlank { "Social profile" }
+        }
+        "twitter" -> "X / Twitter"
+        "linkedin" -> "LinkedIn"
+        "youtube" -> "YouTube"
+        "instagram" -> "Instagram"
+        "facebook" -> "Facebook"
+        "tiktok" -> "TikTok"
+        "mastodon" -> "Mastodon"
+        else -> provider.replace('_', ' ').replaceFirstChar { it.uppercase() }
+    }
+    return label
+}
+
+private fun emptyGitHubProfile(login: String, role: String) = GitHubContributor(
+    login = login,
+    displayName = login,
+    profileUrl = "https://github.com/$login",
+    avatarUrl = "",
+    contributions = 0,
+    role = role,
+    bio = "",
+)
+
+private fun validExternalUrl(value: String): String? {
+    if (value.isBlank()) return null
+    val normalized = if (value.matches(Regex("^[A-Za-z][A-Za-z0-9+.-]*:.*"))) {
+        value
+    } else {
+        "https://$value"
+    }
+    val uri = runCatching { java.net.URI(normalized) }.getOrNull() ?: return null
+    return normalized.takeIf { uri.scheme in setOf("https", "http") && !uri.host.isNullOrBlank() }
 }
 
 private fun readGitHubObject(url: String): JSONObject = JSONObject(readGitHubResponse(url))
@@ -2431,8 +2917,7 @@ private const val GITHUB_API_ROOT = "https://api.github.com"
 private const val GITHUB_TIMEOUT_MS = 8_000
 private const val GITHUB_RESPONSE_LIMIT = 256 * 1024
 private const val GITHUB_REPOSITORY_URL = "https://github.com/IAmTerika/freenerf"
-private const val GITHUB_OWNER_URL = "https://github.com/IAmTerika"
-private const val GITHUB_AUTHOR_URL = "https://github.com/TerikaCoder"
+private const val GITHUB_UPSTREAM_REPOSITORY_URL = "https://github.com/TerikaCoder/freenerf"
 private const val ABOUT_DESCRIPTION =
     "An autonomous, multi-provider AI coding agent that plans tasks, uses tools, " +
         "and verifies its work across Android, Termux, Linux and macOS."

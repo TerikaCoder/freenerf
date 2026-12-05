@@ -104,6 +104,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
     private var sessionId: String? = null
+    private var selectionGeneration = 0L
+    private var pendingRunSessionId: String? = null
+    private var runPreparationActive = false
+    private val activeSessionSnapshots = mutableMapOf<String, ChatUiState>()
+    private val backgroundRunErrors = mutableMapOf<String, String>()
 
     // Streaming tokens are buffered and flushed at most once per interval so a
     // fast provider cannot trigger a recomposition (and a Markdown reparse) per
@@ -128,24 +133,36 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             container.events.collect { event ->
                 val active = container.activeSession.value
-                val current = sessionId
-                val foreign = active != null && active.isNotEmpty() && current != null &&
-                    active != current
-                if (!foreign) handle(event)
+                val eventSession = event.optString("_session_id").takeIf { it.isNotBlank() }
+                val owner = eventSession ?: active?.takeIf { it.isNotBlank() }
+                if (shouldHandleSessionEvent(owner, sessionId)) handle(event)
             }
         }
     }
 
     fun startNew() {
+        saveActiveSnapshot()
+        selectionGeneration++
         sessionId = null
         clearBuffer()
-        _state.value = ChatUiState(loading = false)
+        _state.value = ChatUiState(
+            loading = false,
+            busy = container.busy.value || isRunPreparing(),
+        )
     }
 
     fun openSession(id: String) {
+        saveActiveSnapshot()
+        selectionGeneration++
         sessionId = id
         clearBuffer()
-        _state.value = ChatUiState(sessionId = id, loading = true)
+        val activeRun = isRunActiveForSession(id)
+        _state.value = ChatUiState(
+            sessionId = id,
+            loading = true,
+            busy = container.busy.value || isRunPreparing(),
+            status = if (activeRun) "thinking" else "idle",
+        )
         viewModelScope.launch {
             val export = container.exportSession(id)
             val title = export?.optJSONObject("session")?.optString("title") ?: ""
@@ -183,8 +200,55 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 )
             }
             if (sessionId == id) {
-                _state.update {
-                    it.copy(items = items, title = title, task = task, loading = false)
+                val latestState = _state.value
+                val runStillActive = isRunActiveForSession(id)
+                val snapshot = activeSessionSnapshots[id].takeIf { runStillActive }
+                if (snapshot != null) {
+                    val liveTask = latestState.task
+                    val latestTask = when {
+                        liveTask != null -> liveTask
+                        task != null -> retainTaskTools(snapshot.task, task)
+                        else -> snapshot.task
+                    }
+                    val restoredItems = if (latestTask != null) {
+                        taskPlanItems(
+                            mergeSessionItems(snapshot.items, latestState.items),
+                            latestTask,
+                            runActive = true,
+                        )
+                    } else {
+                        mergeSessionItems(snapshot.items, latestState.items)
+                    }
+                    _state.value = snapshot.copy(
+                        sessionId = id,
+                        title = title.ifBlank { snapshot.title },
+                        items = restoredItems,
+                        task = latestTask,
+                        loading = false,
+                        busy = container.busy.value || isRunPreparing(),
+                        status = "thinking",
+                    )
+                } else {
+                    activeSessionSnapshots.remove(id)
+                    val restoredItems = mergeSessionItems(items, latestState.items).toMutableList()
+                    backgroundRunErrors.remove(id)?.let { error ->
+                        restoredItems += ChatItem.Notice(
+                            "notice-background-error-${UUID.randomUUID()}",
+                            "The background task ended with an error: $error",
+                            isError = true,
+                        )
+                    }
+                    _state.value = ChatUiState(
+                        sessionId = id,
+                        title = title,
+                        items = restoredItems,
+                        task = (latestState.task ?: task)?.takeIf {
+                            it.status in ACTIVE_TASK_STATUSES
+                        },
+                        loading = false,
+                        busy = container.busy.value || isRunPreparing(),
+                        status = if (container.busy.value) "thinking" else "idle",
+                    )
                 }
             }
         }
@@ -192,7 +256,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     fun send(text: String) {
         val prompt = text.trim()
-        if (prompt.isEmpty() || _state.value.busy) return
+        if (prompt.isEmpty() || _state.value.busy || container.busy.value || isRunPreparing()) return
+        val selectedSessionId = sessionId
+        val generation = selectionGeneration
         clearBuffer()
         val requestItem = ChatItem.User("user-${UUID.randomUUID()}", prompt)
         _state.update {
@@ -204,14 +270,48 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 items = withoutPlanItems(it.items) + requestItem,
             )
         }
+        val requestState = _state.value
+        pendingRunSessionId = selectedSessionId
+        runPreparationActive = true
         viewModelScope.launch {
-            val messageIndex = sessionId?.let { container.sessionMessages(it).size } ?: 0
-            _state.update { state ->
-                state.copy(items = state.items.map {
-                    if (it.id == requestItem.id) requestItem.copy(messageIndex = messageIndex) else it
-                })
+            val runSessionId = selectedSessionId ?: try {
+                container.createSession(sessionTitle(prompt))
+                    .optString("id")
+                    .takeIf { it.isNotBlank() }
+                    ?: throw IllegalStateException("Could not create a conversation for this request.")
+            } catch (failure: Exception) {
+                runPreparationActive = false
+                if (pendingRunSessionId == selectedSessionId) pendingRunSessionId = null
+                if (selectionGeneration == generation) {
+                    _state.update {
+                        it.copy(
+                            busy = false,
+                            status = "failed",
+                            error = failure.message ?: "Could not create a conversation.",
+                        )
+                    }
+                }
+                return@launch
             }
-            executePrompt(prompt)
+            pendingRunSessionId = runSessionId
+            val messageIndex = container.sessionMessages(runSessionId).size
+            val runRequest = requestItem.copy(messageIndex = messageIndex)
+            activeSessionSnapshots[runSessionId] = requestState.copy(
+                sessionId = runSessionId,
+                items = requestState.items.map { if (it.id == requestItem.id) runRequest else it },
+            )
+            if (selectionGeneration == generation) {
+                sessionId = runSessionId
+                _state.update { state ->
+                    state.copy(
+                        sessionId = runSessionId,
+                        title = state.title.ifBlank { sessionTitle(prompt) },
+                        items = state.items.map { if (it.id == requestItem.id) runRequest else it },
+                    )
+                }
+            }
+            runPreparationActive = false
+            executePrompt(prompt, runSessionId)
         }
     }
 
@@ -224,18 +324,39 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     private fun retryFromMessage(message: ChatItem.User, prompt: String?) {
         val id = sessionId ?: return
         val index = message.messageIndex ?: return
-        if (_state.value.busy || prompt?.isBlank() == true) return
-        val position = _state.value.items.indexOfFirst { it.id == message.id }
+        if (_state.value.busy || isRunPreparing() || prompt?.isBlank() == true) return
+        val generation = selectionGeneration
+        val originalState = _state.value
+        val originalItems = originalState.items
+        val position = originalItems.indexOfFirst { it.id == message.id }
         if (position < 0) return
         clearBuffer()
+        if (prompt != null) {
+            pendingRunSessionId = id
+            runPreparationActive = true
+            _state.update {
+                it.copy(error = null, status = "thinking", task = null, busy = true)
+            }
+        }
         viewModelScope.launch {
             if (!container.truncateSessionMessages(id, index)) {
-                _state.update { it.copy(error = "Could not update this message. Reload the session and try again.") }
+                if (pendingRunSessionId == id) pendingRunSessionId = null
+                runPreparationActive = false
+                if (selectionGeneration == generation) {
+                    _state.update {
+                        it.copy(
+                            busy = false,
+                            error = "Could not update this message. Reload the session and try again.",
+                        )
+                    }
+                }
                 return@launch
             }
-            val prefix = withoutPlanItems(_state.value.items.take(position))
+            val prefix = withoutPlanItems(originalItems.take(position))
             if (prompt == null) {
-                _state.update { it.copy(items = prefix, task = null, usage = Usage()) }
+                if (selectionGeneration == generation) {
+                    _state.update { it.copy(items = prefix, task = null, usage = Usage()) }
+                }
                 return@launch
             }
             val replacement = ChatItem.User(
@@ -243,24 +364,31 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 text = prompt.trim(),
                 messageIndex = index,
             )
-            _state.update {
-                it.copy(
-                    items = prefix + replacement,
-                    error = null,
-                    status = "thinking",
-                    task = null,
-                    busy = true,
-                )
-            }
-            executePrompt(prompt.trim())
+            val runState = originalState.copy(
+                sessionId = id,
+                items = prefix + replacement,
+                error = null,
+                status = "thinking",
+                task = null,
+                busy = true,
+            )
+            activeSessionSnapshots[id] = runState
+            if (selectionGeneration == generation) _state.value = runState
+            runPreparationActive = false
+            executePrompt(prompt.trim(), id)
         }
     }
 
-    private suspend fun executePrompt(prompt: String) {
-        val result = container.runAgent(sessionId, prompt)
-        if (result.sessionId != null && sessionId == null) {
-            sessionId = result.sessionId
-            _state.update { it.copy(sessionId = result.sessionId) }
+    private suspend fun executePrompt(prompt: String, runSessionId: String) {
+        val result = container.runAgent(runSessionId, prompt)
+        activeSessionSnapshots.remove(runSessionId)
+        if (pendingRunSessionId == runSessionId) pendingRunSessionId = null
+        runPreparationActive = false
+        if (sessionId != runSessionId) {
+            if (!result.ok) {
+                backgroundRunErrors[runSessionId] = result.error ?: "Agent run failed."
+            }
+            return
         }
         if (!result.ok) {
             finishStreaming()
@@ -292,6 +420,19 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             }
         }
     }
+
+    private fun saveActiveSnapshot() {
+        val currentSessionId = sessionId ?: return
+        if (_state.value.busy && isRunActiveForSession(currentSessionId)) {
+            activeSessionSnapshots[currentSessionId] = _state.value
+        }
+    }
+
+    private fun isRunActiveForSession(id: String): Boolean =
+        pendingRunSessionId == id ||
+            (container.busy.value && container.activeSession.value == id)
+
+    private fun isRunPreparing(): Boolean = runPreparationActive || pendingRunSessionId != null
 
     fun stop() {
         viewModelScope.launch { container.cancelAgent() }
@@ -674,6 +815,42 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 }
 
 private val ACTIVE_TASK_STATUSES = setOf("running", "awaiting_approval")
+
+internal fun shouldHandleSessionEvent(eventSessionId: String?, selectedSessionId: String?): Boolean =
+    eventSessionId.isNullOrBlank() || eventSessionId == selectedSessionId
+
+internal fun sessionTitle(prompt: String): String =
+    prompt.trim().split(Regex("\\s+")).filter(String::isNotBlank).joinToString(" ")
+        .take(60)
+        .ifBlank { "New session" }
+
+internal fun mergeSessionItems(history: List<ChatItem>, live: List<ChatItem>): List<ChatItem> {
+    val merged = history.toMutableList()
+    live.forEach { incoming ->
+        val index = when (incoming) {
+            is ChatItem.User -> merged.indexOfFirst { existing ->
+                existing is ChatItem.User &&
+                    (incoming.messageIndex != null && existing.messageIndex == incoming.messageIndex ||
+                        incoming.messageIndex == null && existing.text == incoming.text)
+            }
+            is ChatItem.Assistant -> merged.indexOfLast { existing ->
+                existing is ChatItem.Assistant &&
+                    (existing.id == incoming.id ||
+                        existing.text == incoming.text && merged.lastOrNull() === existing)
+            }
+            is ChatItem.Plan -> merged.indexOfFirst { existing ->
+                existing is ChatItem.Plan && existing.progress.id == incoming.progress.id
+            }
+            is ChatItem.Notice -> merged.indexOfFirst { it.id == incoming.id }
+        }
+        if (index >= 0) {
+            merged[index] = incoming
+        } else {
+            merged += incoming
+        }
+    }
+    return merged
+}
 
 internal fun upsertPlanItem(items: List<ChatItem>, progress: TaskProgressUi): List<ChatItem> {
     val plan = ChatItem.Plan("plan-${progress.id}", progress)

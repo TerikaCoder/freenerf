@@ -31,4 +31,20 @@ class SshPathTest {
             resolveSftpPath("/home/terika", "/home/terika", "/data/projects"),
         )
     }
+
+    @Test
+    fun formatsSshWorkspaceWithoutExposingHostAndCompactsLongPaths() {
+        assertEquals(
+            "u0_a211: /data/data/.../freenerf",
+            formatSshWorkspaceLabel(
+                "u0_a211",
+                "/data/data/com.termux/files/home/freenerf",
+            ),
+        )
+    }
+
+    @Test
+    fun keepsShortSshPathsReadable() {
+        assertEquals("terika: ~/freenerf", formatSshWorkspaceLabel("terika", "~/freenerf"))
+    }
 }

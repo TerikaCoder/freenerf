@@ -503,18 +503,22 @@
                 <p class="about-release__title md-title-medium" id="about-release-title">Loading release details…</p>
                 <p class="about-release__body md-body-medium" id="about-release-body"></p>
                 <a class="md-outlined-btn settings-out-link" id="about-release-link" href="https://github.com/IAmTerika/freenerf/releases/latest"><span class="ms" aria-hidden="true">download</span>View release and full changelog</a>
+                <button class="md-outlined-btn settings-out-link" type="button" id="about-history-open"><span class="ms" aria-hidden="true">history</span>Browse all version changelogs</button>
               </div>
               <div class="settings-group about-project">
                 <h2 class="settings-group__title md-label-large">Project on GitHub</h2>
-                <a class="about-profile" id="about-owner-link" href="https://github.com/IAmTerika">
+                <button class="about-profile" id="about-owner-link" type="button" data-profile-login="IAmTerika">
                   <img id="about-owner-avatar" src="https://github.com/IAmTerika.png?size=96" alt="" loading="lazy" />
-                  <span><strong id="about-owner-name">@IAmTerika</strong><small>Repository owner</small></span><span class="ms" aria-hidden="true">open_in_new</span>
-                </a>
-                <a class="about-profile" href="https://github.com/TerikaCoder">
+                  <span><strong id="about-owner-name">@IAmTerika</strong><small>Fork owner and maintainer</small></span><span class="ms" aria-hidden="true">open_in_new</span>
+                </button>
+                <button class="about-profile" type="button" data-profile-login="TerikaCoder">
                   <img src="https://github.com/TerikaCoder.png?size=96" alt="" loading="lazy" />
-                  <span><strong>@TerikaCoder</strong><small>Project creator</small></span><span class="ms" aria-hidden="true">open_in_new</span>
-                </a>
+                  <span><strong>@TerikaCoder</strong><small>Original project creator</small></span><span class="ms" aria-hidden="true">open_in_new</span>
+                </button>
                 <a class="md-outlined-btn settings-out-link" id="about-repo-link" href="https://github.com/IAmTerika/freenerf"><span class="ms" aria-hidden="true">code</span><span id="about-repo-label">Open FreeNerf repository</span></a>
+                <p class="about-loading md-body-small" id="about-upstream-description">Loading original repository details…</p>
+                <a class="md-outlined-btn settings-out-link" href="https://github.com/TerikaCoder/freenerf" target="_blank" rel="noopener noreferrer"><span class="ms" aria-hidden="true">link</span>Open original FreeNerf repository</a>
+                <p class="about-loading md-body-small">Development credit: TerikaCoder, IAmTerika, and GitHub Copilot (AI coding assistant).</p>
               </div>
               <div class="settings-group about-contributors">
                 <div class="about-section-heading"><h2 class="settings-group__title md-label-large">Contributors</h2><span class="about-section-heading__actions"><span class="md-label-medium" id="about-contributor-count"></span><button class="md-icon-btn" type="button" id="about-retry" aria-label="Refresh GitHub project details"><span class="ms" aria-hidden="true">refresh</span></button></span></div>
@@ -554,6 +558,32 @@
       </button>
     </nav>
   </div>
+
+  <!-- About dialogs -->
+  <dialog id="about-person-dialog" class="md-dialog about-dialog" aria-labelledby="about-person-name">
+    <div class="md-dialog__form">
+      <h2 class="md-headline-small" id="about-person-name">GitHub profile</h2>
+      <p class="about-person__role" id="about-person-role"></p>
+      <p class="about-person__bio" id="about-person-bio"></p>
+      <div class="about-person__links" id="about-person-links"></div>
+      <div class="md-dialog__actions">
+        <button class="md-text-btn" type="button" data-dialog-close="about-person-dialog">Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="about-history-dialog" class="md-dialog about-dialog" aria-labelledby="about-history-title">
+    <div class="md-dialog__form">
+      <h2 class="md-headline-small" id="about-history-title">Release changelogs</h2>
+      <p class="md-body-medium">Browse releases from this fork and the original FreeNerf repository.</p>
+      <div class="about-history" id="about-history-list" aria-live="polite">
+        <p class="about-loading">Loading release history…</p>
+      </div>
+      <div class="md-dialog__actions">
+        <button class="md-text-btn" type="button" data-dialog-close="about-history-dialog">Close</button>
+      </div>
+    </div>
+  </dialog>
 
   <!-- Rename dialog -->
   <dialog id="rename-dialog" class="md-dialog" aria-labelledby="rename-title">

@@ -57,6 +57,9 @@ loop, providers and shell execution.
   Android has no `rg`.
 - **Sessions and tasks**: SQLite schema and legacy migrations are shared with the
   Rust implementation; session messages and tool activity are persisted.
+- **Background chat runs**: switching conversations does not cancel an active
+  agent run. Each request stays bound to its original session, and returning to
+  that conversation restores its live task progress.
 - **UI**: streaming chat with Markdown, copyable code blocks, generated-image
   previews for workspace-contained image outputs, task plans inserted and
   updated beside their originating request, inline workspace diffs, tool cards
@@ -80,9 +83,9 @@ loop, providers and shell execution.
   package/version and signing-certificate verified before the Android installer
   is opened. Android may ask the user to allow installs from FreeNerf; a
   downloaded update remains available and is offered again until installed.
-- **About**: displays the app icon, author credits, version and latest release
-  notes. Public repository ownership and contributor credits are fetched from
-  GitHub when the screen opens; links remain available if the request fails.
+- **About**: displays the app icon, author roles, version-specific release notes,
+  and browsable release histories for both the fork and original repository.
+  Public contributor bios and social links load when a GitHub profile is opened.
 
 ## Security
 

@@ -2,11 +2,34 @@ package dev.freenerf.app.ui
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatPresentationTest {
+    @Test
+    fun backgroundRunEventsStayWithTheirSessionAfterNavigation() {
+        assertTrue(shouldHandleSessionEvent("session-a", "session-a"))
+        assertTrue(shouldHandleSessionEvent(null, "session-a"))
+        assertFalse(shouldHandleSessionEvent("session-a", null))
+        assertFalse(shouldHandleSessionEvent("session-a", "session-b"))
+    }
+
+    @Test
+    fun sessionReloadMergesLatestLiveTaskAndMessagesWithoutDuplicatePrompt() {
+        val requestFromHistory = ChatItem.User("history-u-0", "Search the project", messageIndex = 0)
+        val requestFromLiveRun = ChatItem.User("user-live", "Search the project", messageIndex = 0)
+        val liveAnswer = ChatItem.Assistant("assistant-live", "Found the cause", streaming = true)
+        val history = listOf(requestFromHistory)
+
+        val merged = mergeSessionItems(history, listOf(requestFromLiveRun, liveAnswer))
+
+        assertEquals(2, merged.size)
+        assertEquals(requestFromLiveRun, merged[0])
+        assertEquals(liveAnswer, merged[1])
+    }
+
     @Test
     fun planUpdatesInPlaceImmediatelyAfterItsUserRequest() {
         val request = ChatItem.User("user-1", "Fix the issue")

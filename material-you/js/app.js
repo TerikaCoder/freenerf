@@ -775,6 +775,13 @@ for (const [id, key] of [
 /* About only requests public repository metadata; no user settings are sent. */
 let aboutLoadPromise = null;
 let aboutDataLoaded = false;
+const aboutProfileCache = new Map();
+const aboutProfilePromises = new Map();
+const ABOUT_REPOSITORIES = [
+  { fullName: "IAmTerika/freenerf", label: "FreeNerf fork" },
+  { fullName: "TerikaCoder/freenerf", label: "Original FreeNerf repository" },
+];
+
 async function githubJson(url) {
   const response = await fetch(url, {
     headers: { Accept: "application/vnd.github+json" },
@@ -782,6 +789,145 @@ async function githubJson(url) {
   });
   if (!response.ok) throw new Error(`GitHub returned HTTP ${response.status}.`);
   return response.json();
+}
+
+function aboutRole(login) {
+  if (login.toLowerCase() === "iamterika") return "Fork owner, maintainer, and current release author";
+  if (login.toLowerCase() === "terikacoder") return "Original FreeNerf creator and upstream author";
+  return "FreeNerf contributor";
+}
+
+function safeExternalUrl(value) {
+  if (typeof value !== "string" || !value.trim()) return null;
+  try {
+    const candidate = value.trim();
+    const url = new URL(/^[A-Za-z][A-Za-z0-9+.-]*:/.test(candidate) ? candidate : `https://${candidate}`);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function appendProfileLink(container, label, href) {
+  const url = safeExternalUrl(href);
+  if (!url) return;
+  const link = document.createElement("a");
+  link.className = "md-outlined-btn";
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = label;
+  container.append(link);
+}
+
+async function showAboutProfile(login) {
+  if (!/^[A-Za-z0-9-]+$/.test(login)) return;
+  const dialog = $("#about-person-dialog");
+  const name = $("#about-person-name");
+  const role = $("#about-person-role");
+  const bio = $("#about-person-bio");
+  const links = $("#about-person-links");
+  dialog.dataset.profileLogin = login;
+  name.textContent = `@${login}`;
+  role.textContent = aboutRole(login);
+  bio.textContent = "Loading public GitHub profile…";
+  links.replaceChildren();
+  appendProfileLink(links, "Open GitHub profile", `https://github.com/${encodeURIComponent(login)}`);
+  dialog.showModal();
+
+  if (!aboutProfileCache.has(login)) {
+    let pending = aboutProfilePromises.get(login);
+    if (!pending) {
+      pending = githubJson(`https://api.github.com/users/${encodeURIComponent(login)}`);
+      aboutProfilePromises.set(login, pending);
+    }
+    try {
+      aboutProfileCache.set(login, await pending);
+    } catch (error) {
+      if (dialog.dataset.profileLogin === login) {
+        bio.textContent = error instanceof Error
+          ? `Could not load public profile details: ${error.message}`
+          : "Could not load public profile details.";
+      }
+      return;
+    } finally {
+      aboutProfilePromises.delete(login);
+    }
+  }
+
+  if (dialog.dataset.profileLogin !== login) return;
+  const person = aboutProfileCache.get(login);
+  name.textContent = person.name?.trim() ? `${person.name.trim()} · @${login}` : `@${login}`;
+  bio.textContent = typeof person.bio === "string" && person.bio.trim()
+    ? person.bio.trim()
+    : "No public profile description is set.";
+  appendProfileLink(links, "Website / blog", person.blog);
+  if (typeof person.twitter_username === "string" && /^[A-Za-z0-9_]{1,15}$/.test(person.twitter_username)) {
+    appendProfileLink(links, `X · @${person.twitter_username}`, `https://x.com/${person.twitter_username}`);
+  }
+  if (links.childElementCount === 1) {
+    const note = document.createElement("p");
+    note.className = "md-body-small";
+    note.textContent = "No public website or social-media links are listed on this GitHub profile.";
+    links.append(note);
+  }
+}
+
+function renderReleaseHistory(groups) {
+  const list = $("#about-history-list");
+  list.replaceChildren();
+  let releaseCount = 0;
+  for (const group of groups) {
+    const section = document.createElement("section");
+    section.className = "about-history__group";
+    const heading = document.createElement("h3");
+    heading.className = "md-title-medium";
+    heading.textContent = group.label;
+    section.append(heading);
+    if (group.error) {
+      const error = document.createElement("p");
+      error.className = "about-loading";
+      error.textContent = `Could not load release history: ${group.error}`;
+      section.append(error);
+    } else if (group.releases.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "about-loading";
+      empty.textContent = "No public releases were found.";
+      section.append(empty);
+    } else {
+      for (const release of group.releases) {
+        releaseCount += 1;
+        const article = document.createElement("article");
+        article.className = "about-history__release";
+        const title = document.createElement("h4");
+        title.className = "md-title-small";
+        title.textContent = `${release.name || release.tag_name || "FreeNerf release"}${release.tag_name ? ` · ${release.tag_name}` : ""}`;
+        const body = document.createElement("p");
+        body.className = "md-body-small";
+        body.textContent = typeof release.body === "string" && release.body.trim()
+          ? release.body.trim()
+          : "No changelog was provided for this release.";
+        article.append(title, body);
+        if (typeof release.html_url === "string" && release.html_url.startsWith(`https://github.com/${group.fullName}/releases/`)) {
+          const link = document.createElement("a");
+          link.className = "md-text-btn";
+          link.href = release.html_url;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = "Open release on GitHub";
+          article.append(link);
+        }
+        section.append(article);
+      }
+    }
+    list.append(section);
+  }
+  if (!releaseCount) {
+    const note = document.createElement("p");
+    note.className = "about-loading";
+    note.textContent = "Release history is unavailable while GitHub cannot be reached.";
+    list.append(note);
+  }
 }
 
 function renderContributors(contributors) {
@@ -792,11 +938,10 @@ function renderContributors(contributors) {
   );
   $("#about-contributor-count").textContent = String(visible.length);
   for (const person of visible) {
-    const row = document.createElement("a");
+    const row = document.createElement("button");
+    row.type = "button";
     row.className = "about-contributor";
-    row.href = `https://github.com/${encodeURIComponent(person.login)}`;
-    row.target = "_blank";
-    row.rel = "noopener noreferrer";
+    row.dataset.profileLogin = person.login;
 
     const avatar = document.createElement("img");
     if (typeof person.avatar_url === "string" && person.avatar_url.startsWith("https://avatars.githubusercontent.com/")) {
@@ -809,7 +954,7 @@ function renderContributors(contributors) {
     const name = document.createElement("strong");
     name.textContent = `@${person.login}`;
     const count = document.createElement("small");
-    count.textContent = `${Number(person.contributions) || 0} contributions`;
+    count.textContent = `${aboutRole(person.login)} · ${Number(person.contributions) || 0} contributions`;
     details.append(name, count);
     const externalIcon = document.createElement("span");
     externalIcon.className = "ms";
@@ -829,15 +974,24 @@ async function loadAbout(force = false) {
   const releaseTitle = $("#about-release-title");
   const releaseBody = $("#about-release-body");
   const contributorStatus = $("#about-contributors-status");
+  const historyList = $("#about-history-list");
   releaseTitle.textContent = "Loading release details…";
   releaseBody.textContent = "";
   contributorStatus.textContent = "Loading public contributor list…";
+  historyList.replaceChildren(Object.assign(document.createElement("p"), {
+    className: "about-loading",
+    textContent: "Loading release history…",
+  }));
   $("#about-retry").disabled = true;
   aboutLoadPromise = Promise.allSettled([
     githubJson("https://api.github.com/repos/IAmTerika/freenerf"),
     githubJson("https://api.github.com/repos/IAmTerika/freenerf/releases/latest"),
     githubJson("https://api.github.com/repos/IAmTerika/freenerf/contributors?per_page=100"),
-  ]).then(([repository, release, contributors]) => {
+    githubJson("https://api.github.com/repos/IAmTerika/freenerf/releases?per_page=100"),
+    githubJson("https://api.github.com/repos/TerikaCoder/freenerf"),
+    githubJson("https://api.github.com/repos/TerikaCoder/freenerf/contributors?per_page=100"),
+    githubJson("https://api.github.com/repos/TerikaCoder/freenerf/releases?per_page=100"),
+  ]).then(([repository, release, contributors, forkReleases, upstream, upstreamContributors, upstreamReleases]) => {
     if (repository.status === "fulfilled") {
       const repo = repository.value;
       if (typeof repo.description === "string" && repo.description.trim()) {
@@ -849,7 +1003,6 @@ async function loadAbout(force = false) {
       const owner = repo.owner;
       if (owner && typeof owner.login === "string" && /^[A-Za-z0-9-]+$/.test(owner.login)) {
         $("#about-owner-name").textContent = `@${owner.login}`;
-        $("#about-owner-link").href = `https://github.com/${encodeURIComponent(owner.login)}`;
         if (typeof owner.avatar_url === "string" && owner.avatar_url.startsWith("https://avatars.githubusercontent.com/")) {
           $("#about-owner-avatar").src = owner.avatar_url;
         }
@@ -859,6 +1012,15 @@ async function loadAbout(force = false) {
         ? repository.reason.message
         : String(repository.reason);
       $("#about-description").textContent = `Project description unavailable: ${error}`;
+    }
+
+    if (upstream.status === "fulfilled") {
+      const description = typeof upstream.value.description === "string" && upstream.value.description.trim()
+        ? upstream.value.description.trim()
+        : "Original FreeNerf repository.";
+      $("#about-upstream-description").textContent = `Original project: ${description}`;
+    } else {
+      $("#about-upstream-description").textContent = "Original repository details are unavailable right now.";
     }
 
     if (release.status === "fulfilled") {
@@ -880,16 +1042,46 @@ async function loadAbout(force = false) {
       releaseTitle.textContent = `Release details unavailable: ${error}`;
     }
 
-    if (contributors.status === "fulfilled" && Array.isArray(contributors.value)) {
-      renderContributors(contributors.value);
+    const availableContributorLists = [
+      contributors.status === "fulfilled" && Array.isArray(contributors.value) ? contributors.value : null,
+      upstreamContributors.status === "fulfilled" && Array.isArray(upstreamContributors.value)
+        ? upstreamContributors.value
+        : null,
+    ].filter(Array.isArray);
+    if (availableContributorLists.length) {
+      const merged = new Map();
+      for (const people of availableContributorLists) {
+        for (const person of people) {
+          if (typeof person.login !== "string" || !/^[A-Za-z0-9-]+$/.test(person.login)) continue;
+          const current = merged.get(person.login) || { ...person, contributions: 0 };
+          current.contributions += Number(person.contributions) || 0;
+          if (!current.avatar_url && typeof person.avatar_url === "string") current.avatar_url = person.avatar_url;
+          merged.set(person.login, current);
+        }
+      }
+      renderContributors([...merged.values()]);
+      if (contributors.status === "rejected" || upstreamContributors.status === "rejected") {
+        contributorStatus.textContent = "Contributor list loaded from available public repositories; one repository could not be reached.";
+      }
     } else {
       $("#about-contributors").replaceChildren();
       $("#about-contributor-count").textContent = "—";
-      const error = contributors.reason instanceof Error
-        ? contributors.reason.message
-        : String(contributors.reason);
+      const failures = [contributors, upstreamContributors]
+        .filter((result) => result.status === "rejected")
+        .map((result) => result.reason instanceof Error ? result.reason.message : String(result.reason));
+      const error = failures.join(" ");
       contributorStatus.textContent = `Could not load contributors: ${error}`;
     }
+
+    const releaseHistory = ABOUT_REPOSITORIES.map((repo, index) => {
+      const result = index === 0 ? forkReleases : upstreamReleases;
+      return {
+        ...repo,
+        releases: result.status === "fulfilled" && Array.isArray(result.value) ? result.value : [],
+        error: result.status === "rejected" ? String(result.reason) : null,
+      };
+    });
+    renderReleaseHistory(releaseHistory);
     aboutDataLoaded = true;
   }).finally(() => {
     aboutLoadPromise = null;
@@ -899,6 +1091,14 @@ async function loadAbout(force = false) {
 }
 
 $("#about-retry")?.addEventListener("click", () => loadAbout(true));
+$("#about-history-open")?.addEventListener("click", () => $("#about-history-dialog").showModal());
+$("#panel-about")?.addEventListener("click", (event) => {
+  const trigger = event.target.closest("[data-profile-login]");
+  if (trigger) showAboutProfile(trigger.dataset.profileLogin);
+});
+document.querySelectorAll("[data-dialog-close]").forEach((button) => {
+  button.addEventListener("click", () => document.getElementById(button.dataset.dialogClose)?.close());
+});
 
 /* ---- Composer ----------------------------------------------------------- */
 function autosize() {
