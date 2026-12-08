@@ -275,7 +275,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         runPreparationActive = true
         viewModelScope.launch {
             val runSessionId = selectedSessionId ?: try {
-                container.createSession(sessionTitle(prompt))
+                container.createSession("New session")
                     .optString("id")
                     .takeIf { it.isNotBlank() }
                     ?: throw IllegalStateException("Could not create a conversation for this request.")
@@ -305,7 +305,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 _state.update { state ->
                     state.copy(
                         sessionId = runSessionId,
-                        title = state.title.ifBlank { sessionTitle(prompt) },
+                        title = state.title.ifBlank { "New session" },
                         items = state.items.map { if (it.id == requestItem.id) runRequest else it },
                     )
                 }
@@ -556,6 +556,22 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
 
+            "assistant_message_reset" -> {
+                val messageId = event.optString("message_id")
+                if (tokenMessageId == messageId) clearBuffer()
+                _state.update { state ->
+                    state.copy(
+                        items = state.items.map { item ->
+                            if (item is ChatItem.Assistant && item.id == messageId) {
+                                item.copy(text = "", streaming = true)
+                            } else {
+                                item
+                            }
+                        },
+                    )
+                }
+            }
+
             "assistant_token" -> {
                 if (_state.value.busy) {
                     clearBuffer()
@@ -645,6 +661,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         total = event.optLong("total_tokens"),
                     ),
                 )
+            }
+
+            "session_title_changed" -> {
+                val title = event.optString("title").trim()
+                if (title.isNotBlank()) _state.update { it.copy(title = title) }
             }
 
             "task_started", "task_updated" -> {
@@ -818,11 +839,6 @@ private val ACTIVE_TASK_STATUSES = setOf("running", "awaiting_approval")
 
 internal fun shouldHandleSessionEvent(eventSessionId: String?, selectedSessionId: String?): Boolean =
     eventSessionId.isNullOrBlank() || eventSessionId == selectedSessionId
-
-internal fun sessionTitle(prompt: String): String =
-    prompt.trim().split(Regex("\\s+")).filter(String::isNotBlank).joinToString(" ")
-        .take(60)
-        .ifBlank { "New session" }
 
 internal fun mergeSessionItems(history: List<ChatItem>, live: List<ChatItem>): List<ChatItem> {
     val merged = history.toMutableList()

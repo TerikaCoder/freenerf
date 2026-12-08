@@ -559,6 +559,20 @@ mod tests {
     }
 
     #[test]
+    fn search_specs_direct_the_model_to_focused_sources() {
+        let all = specs::all_specs();
+        let project_search = all.iter().find(|spec| spec.name == "search").unwrap();
+        let web_search = all.iter().find(|spec| spec.name == "web_search").unwrap();
+
+        assert!(project_search.description.contains("exact UI label"));
+        assert!(project_search.description.contains("scope=source"));
+        assert!(web_search
+            .description
+            .contains("only for requested external research"));
+        assert!(web_search.description.contains("primary sources"));
+    }
+
+    #[test]
     fn unknown_tool_is_denied() {
         // Execution of an unknown tool is covered by the agent tests with a
         // full context; here we assert the registry exposes only known names.

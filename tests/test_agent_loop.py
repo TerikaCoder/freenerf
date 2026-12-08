@@ -125,7 +125,17 @@ def test_agent_activates_code_skill_and_registers_workspace_diff(tmp_path):
 
     system_prompt = provider.calls[0]["messages"][0]["content"]
     assert "## code-changes:" in system_prompt
-    assert "workspace_diff" in {tool["function"]["name"] for tool in provider.calls[0]["tools"]}
+    assert "Relevance-first investigation:" in system_prompt
+    assert "Broaden to the whole project only when targeted evidence is missing." in system_prompt
+    assert "There is no requirement to" in system_prompt
+    tools = provider.calls[0]["tools"]
+    assert "workspace_diff" in {tool["function"]["name"] for tool in tools}
+    descriptions = {
+        tool["function"]["name"]: tool["function"]["description"]
+        for tool in tools
+    }
+    assert "exact UI label" in descriptions["search"]
+    assert "only for requested external research" in descriptions["web_search"]
 
 
 def test_finish_partial_is_honoured(tmp_path):

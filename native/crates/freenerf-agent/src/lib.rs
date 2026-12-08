@@ -350,6 +350,49 @@ impl Agent {
         let _ = store.add_activity(session_id, event, 160);
     }
 
+    async fn maybe_generate_session_title(&self, prompt: &str, response: &str) {
+        let (Some(store), Some(session_id)) = (&self.session_store, &self.session_id) else {
+            return;
+        };
+        let is_new_session =
+            matches!(store.get(session_id), Ok(Some(session)) if session.title == "New session");
+        if !is_new_session {
+            return;
+        }
+
+        self.status("Naming this session...", true);
+        let request = vec![
+            Message::system(
+                "Write a concise, specific title for this conversation in 3 to 8 words. \
+                 Use the user's intent and the assistant's response. Return only the title, \
+                 with no quotation marks or explanation.",
+            ),
+            Message::user(format!(
+                "User request: {}\n\nAssistant response: {}",
+                prompt.chars().take(2_000).collect::<String>(),
+                response.chars().take(2_000).collect::<String>(),
+            )),
+        ];
+        let title = match self.provider.chat(&request, None, None, &self.cancel).await {
+            Ok(result) => result.content.unwrap_or_default(),
+            Err(_) => {
+                self.status("Could not generate a session title; continuing...", true);
+                return;
+            }
+        };
+        let title = normalize_session_title(&title);
+        if title.is_empty() {
+            self.status("Could not generate a session title; continuing...", true);
+            return;
+        }
+        match store.rename(session_id, &title) {
+            Ok(true) => self.emit(AgentEvent::SessionTitleChanged { title }),
+            Ok(false) | Err(_) => {
+                self.status("Could not save the session title; continuing...", true)
+            }
+        }
+    }
+
     // ------------------------------------------------------------------
     // Provider interaction
     // ------------------------------------------------------------------
@@ -383,10 +426,8 @@ impl Agent {
             });
         };
 
-        let attempts = self.config.max_retries;
-        let mut last_error: Option<Error> = None;
-
-        for attempt in 0..=attempts {
+        let mut attempt = 0u32;
+        loop {
             if self.cancel.is_cancelled() {
                 return Err(Error::Cancelled);
             }
@@ -401,26 +442,42 @@ impl Agent {
             {
                 Ok(response) => return Ok(response),
                 Err(error) => {
-                    let retriable = error.is_retriable();
-                    if !retriable || attempt >= attempts {
+                    if !error.is_retriable() {
                         return Err(error);
                     }
-                    let delay = 2u64.saturating_pow(attempt).min(8);
+                    attempt = attempt.saturating_add(1);
+                    let retry_until_recovered = self.config.retry_forever
+                        && matches!(
+                            &error,
+                            Error::ProviderStatus {
+                                status: Some(0 | 408 | 500 | 502 | 503 | 504),
+                                ..
+                            }
+                        );
+                    if !retry_until_recovered && attempt > self.config.max_retries {
+                        return Err(error);
+                    }
+                    let delay = if retry_until_recovered {
+                        10
+                    } else {
+                        2u64.saturating_pow(attempt - 1).min(8)
+                    };
+                    let status = if retry_until_recovered {
+                        "Provider unavailable"
+                    } else {
+                        "Provider error"
+                    };
+                    self.emit(AgentEvent::AssistantMessageReset {
+                        message_id: message_id.to_string(),
+                    });
                     self.status(
-                        &format!(
-                            "Provider error; retrying in {delay}s ({}/{})...",
-                            attempt + 1,
-                            attempts
-                        ),
+                        &format!("{status}; retrying in {delay}s (attempt {attempt})..."),
                         true,
                     );
                     self.sleep_interruptible(delay).await?;
-                    last_error = Some(error);
                 }
             }
         }
-
-        Err(last_error.unwrap_or_else(|| Error::provider("Provider request failed")))
     }
 
     async fn sleep_interruptible(&self, seconds: u64) -> Result<()> {
@@ -549,6 +606,7 @@ impl Agent {
                 if content.is_empty() {
                     content = "(the model returned an empty response)".into();
                 }
+                self.maybe_generate_session_title(prompt, &content).await;
                 self.messages.push(Message::assistant(content.clone()));
 
                 if summary_turn {
@@ -1070,6 +1128,21 @@ fn outcome_status(value: &str) -> String {
     } else {
         "completed".into()
     }
+}
+
+/// Normalize a model-generated session title to a single display line.
+pub fn normalize_session_title(value: &str) -> String {
+    let first_line = value.lines().next().unwrap_or_default().trim();
+    let title = first_line
+        .strip_prefix("Title:")
+        .or_else(|| first_line.strip_prefix("title:"))
+        .unwrap_or(first_line)
+        .trim()
+        .trim_matches(['"', '\'', '`', '“', '”', '‘', '’'])
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    title.chars().take(80).collect()
 }
 
 /// Parse the plain-text fallback protocol `<tool>{json}</tool>`.

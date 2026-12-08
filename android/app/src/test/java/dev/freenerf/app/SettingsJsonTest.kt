@@ -1,6 +1,7 @@
 package dev.freenerf.app
 
 import dev.freenerf.app.data.AppSettings
+import dev.freenerf.app.data.InstructionDocument
 import dev.freenerf.app.data.SettingsJson
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -29,10 +30,36 @@ class SettingsJsonTest {
         for (key in listOf(
             "provider", "api_keys", "models", "base_urls", "temperature", "max_tokens",
             "request_timeout", "max_retries", "max_agent_steps", "max_context_chars",
-            "custom_prompt", "streaming", "permission_mode", "image_model",
+            "retry_forever", "custom_prompt", "streaming", "permission_mode", "image_model",
         )) {
             assertTrue("missing $key", config.has(key))
         }
+        assertTrue(config.getBoolean("retry_forever"))
+    }
+
+    @Test
+    fun appendsNamedMarkdownInstructionsToTheAgentCustomPrompt() {
+        val config = SettingsJson.buildConfig(
+            settings = AppSettings(customPrompt = "Be concise."),
+            instructionDocuments = listOf(
+                InstructionDocument(
+                    id = "test-id",
+                    name = "Project conventions",
+                    markdown = "- Keep functions small.",
+                ),
+                InstructionDocument(
+                    id = "test-id-2",
+                    name = "API knowledge",
+                    markdown = "The API base path is /v2.",
+                ),
+            ),
+        )
+
+        assertEquals(
+            "Be concise.\n\n## Project conventions\n\n- Keep functions small." +
+                "\n\n## API knowledge\n\nThe API base path is /v2.",
+            config.getString("custom_prompt"),
+        )
     }
 
     @Test
@@ -116,5 +143,15 @@ class SettingsJsonTest {
         )
         assertEquals("violet", settings.launcherIcon)
         assertEquals(AppSettings.THEME_ACCENTS, AppSettings.LAUNCHER_ICONS)
+    }
+
+    @Test
+    fun keepsSshTerminalCommandChoicesWhenImportingProviderSettings() {
+        val current = AppSettings(sshTerminalCommands = setOf("ls", "cat"))
+        val (settings, _) = SettingsJson.parseConfig(
+            JSONObject("""{"provider":"freellmapi"}"""),
+            current,
+        )
+        assertEquals(setOf("ls", "cat"), settings.sshTerminalCommands)
     }
 }

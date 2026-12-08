@@ -66,8 +66,16 @@ loop, providers and shell execution.
   with expandable args/output, usage counters, cancel button, session browser with
   search/rename/close/delete, long-press message actions to edit, redo or delete
   a turn and its later replies, active task plans, animated settings
-  categories for providers, models, appearance, temperature, permissions and
-  workspace, plus an optional swipe-in navigation drawer with recent sessions.
+  categories for providers, models, appearance, generation, permissions,
+  AI instructions, and workspace, plus an optional swipe-in navigation drawer
+  with recent sessions. AI Instructions includes a system prompt and private,
+  named Markdown skills and knowledge files that are included in agent requests.
+  Markdown instructions can be imported from `.md` and `.markdown` files.
+- **Session titles**: new sessions start as "New session"; after the first AI
+  response, the selected model generates a concise title from the request and
+  response. Network failures, timeouts, and provider server errors retry every
+  10 seconds until canceled or recovered, with a provider-status banner and a
+  health check every minute.
   Provider API keys are managed alongside provider configuration instead of
   in a separate settings tab.
 - **Launcher icons**: Appearance offers six theme-coloured app-drawer icons,
@@ -155,6 +163,13 @@ cd android && ./gradlew connectedDebugAndroidTest   # needs a device/emulator
   remote executor at bridge setup, which adds `ssh_exec`, `ssh_read_file`,
   `ssh_write_file` and `ssh_list_files` to the agent's tool set. Calls are
   answered synchronously over JNI and still pass through the permission policy.
+  An experimental scoped SFTP terminal provides built-in commands `pwd`, `ls`,
+  `cd`, `cat`, `mkdir`, `touch`, `rm` (single files only), `rmdir`
+  (empty folders only), `mv`, and `cp`. Developer options lets users enable or
+  hide these supported commands; it does not add arbitrary shell commands. Every
+  mutation asks for confirmation. The terminal rejects shell operators,
+  symlinks, recursive deletion, unsupported commands, and paths outside the
+  selected remote workspace; it is not a general-purpose shell.
 
 ## Known limitations
 

@@ -120,6 +120,8 @@ pub struct Config {
     pub max_tokens: u32,
     pub request_timeout: f64,
     pub max_retries: u32,
+    /// Keep retrying transient provider errors until the Android user cancels.
+    pub retry_forever: bool,
     pub max_agent_steps: u32,
     pub max_context_chars: usize,
     pub custom_prompt: String,
@@ -144,6 +146,7 @@ impl Default for Config {
             max_tokens: 4096,
             request_timeout: 90.0,
             max_retries: 2,
+            retry_forever: false,
             max_agent_steps: 25,
             max_context_chars: 120_000,
             custom_prompt: String::new(),
@@ -283,6 +286,7 @@ mod tests {
         assert_eq!(config.active_model(), "openai/gpt-4o-mini");
         assert_eq!(config.active_base_url(), "https://openrouter.ai/api/v1");
         assert_eq!(config.max_agent_steps, 25);
+        assert!(!config.retry_forever);
         assert_eq!(config.permission_mode, PermissionMode::Normal);
     }
 

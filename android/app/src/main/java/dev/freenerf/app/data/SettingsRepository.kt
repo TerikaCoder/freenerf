@@ -72,6 +72,11 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
             sshPassword = secrets.get(SECRET_SSH_PASSWORD),
             sshKey = secrets.get(SECRET_SSH_KEY),
             sshPassphrase = secrets.get(SECRET_SSH_PASSPHRASE),
+            sshTerminalCommands = (prefs.getStringSet(
+                KEY_SSH_TERMINAL_COMMANDS,
+                defaults.sshTerminalCommands,
+            ) ?: defaults.sshTerminalCommands)
+                .filterTo(mutableSetOf()) { it in AppSettings.SSH_TERMINAL_COMMANDS },
             apiKeys = keys,
         )
     }
@@ -109,6 +114,12 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
             .putInt(KEY_SSH_PORT, settings.sshPort)
             .putString(KEY_SSH_USER, settings.sshUser)
             .putString(KEY_SSH_DIR, settings.sshRemoteDir)
+            .putStringSet(
+                KEY_SSH_TERMINAL_COMMANDS,
+                settings.sshTerminalCommands
+                    .filter { it in AppSettings.SSH_TERMINAL_COMMANDS }
+                    .toSet(),
+            )
             .apply()
 
         // API keys and SSH credentials are written only through their own
@@ -172,6 +183,7 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
         const val KEY_SSH_PORT = "ssh_port"
         const val KEY_SSH_USER = "ssh_user"
         const val KEY_SSH_DIR = "ssh_remote_dir"
+        const val KEY_SSH_TERMINAL_COMMANDS = "ssh_terminal_commands"
 
         const val SECRET_SSH_PASSWORD = "ssh_password"
         const val SECRET_SSH_KEY = "ssh_private_key"

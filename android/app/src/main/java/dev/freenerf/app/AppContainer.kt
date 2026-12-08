@@ -1,7 +1,10 @@
 package dev.freenerf.app
 
 import android.content.Context
+import android.net.Uri
 import dev.freenerf.app.data.AppSettings
+import dev.freenerf.app.data.InstructionDocument
+import dev.freenerf.app.data.InstructionLibrary
 import dev.freenerf.app.data.SecretStore
 import dev.freenerf.app.data.SettingsJson
 import dev.freenerf.app.data.SettingsRepository
@@ -10,6 +13,7 @@ import dev.freenerf.app.net.InternetConnectivityMonitor
 import dev.freenerf.app.net.SshClient
 import dev.freenerf.app.net.SshConfig
 import dev.freenerf.app.net.SshDirectoryListing
+import dev.freenerf.app.net.SshTerminalResult
 import dev.freenerf.app.storage.StorageAccess
 import dev.freenerf.app.workspace.WorkspaceMirror
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +47,7 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
 
     val internetConnectivity = InternetConnectivityMonitor(appContext)
     val secrets = SecretStore(appContext)
+    private val instructionLibrary = InstructionLibrary(appContext)
     val settingsRepository = SettingsRepository(appContext, secrets)
     val settings = MutableStateFlow(settingsRepository.load())
 
@@ -79,6 +84,9 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
 
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy
+
+    private val _providerUnavailable = MutableStateFlow(false)
+    val providerUnavailable: StateFlow<Boolean> = _providerUnavailable
 
     /** Non-null when the native runtime could not be loaded on this device. */
     val nativeError: String?
@@ -153,10 +161,18 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
     // ------------------------------------------------------------------
     override fun onEvent(json: String) {
         val event = runCatching { JSONObject(json) }.getOrNull() ?: return
+        if (event.optString("type") == "agent_status_changed") {
+            _providerUnavailable.value =
+                event.optString("status").startsWith("Provider unavailable")
+        }
         _activeSession.value?.takeIf { it.isNotBlank() }?.let { sessionId ->
             event.put("_session_id", sessionId)
         }
         events.tryEmit(event)
+    }
+
+    fun markProviderResponding() {
+        _providerUnavailable.value = false
     }
 
     override fun onPermissionRequest(json: String): Boolean = permissions.request(json)
@@ -214,6 +230,24 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
 
     fun hasStorageAccess(): Boolean = StorageAccess.hasAccess(appContext)
 
+    suspend fun instructionDocuments(): List<InstructionDocument> =
+        withContext(Dispatchers.IO) { instructionLibrary.list() }
+
+    suspend fun importInstructionDocument(uri: Uri): InstructionDocument =
+        withContext(Dispatchers.IO) { instructionLibrary.importDocument(uri) }
+
+    suspend fun saveInstructionDocument(
+        id: String?,
+        name: String,
+        markdown: String,
+    ): InstructionDocument = withContext(Dispatchers.IO) {
+        instructionLibrary.save(id, name, markdown)
+    }
+
+    suspend fun deleteInstructionDocument(id: String) = withContext(Dispatchers.IO) {
+        instructionLibrary.delete(id)
+    }
+
     fun resolvePathForWorkspace(path: String): File = File(path.trim())
 
     // ------------------------------------------------------------------
@@ -243,6 +277,25 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
 
     suspend fun listSshDirectories(path: String): SshDirectoryListing = withContext(Dispatchers.IO) {
         SshClient.listDirectories(sshConfig(), path)
+    }
+
+    suspend fun executeSshTerminalCommand(
+        workingDirectory: String,
+        command: String,
+        confirmed: Boolean = false,
+        enabledCommands: Set<String> = settings.value.sshTerminalCommands,
+    ): SshTerminalResult = withContext(Dispatchers.IO) {
+        val current = settings.value
+        check(current.sshEnabled && current.sshConfigured) {
+            "Enable and configure SSH in Settings → SSH before using the terminal."
+        }
+        SshClient.executeTerminalCommand(
+            sshConfig(),
+            workingDirectory,
+            command,
+            confirmed,
+            enabledCommands,
+        )
     }
 
     // ------------------------------------------------------------------
@@ -376,10 +429,17 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
             _busy.value = true
             _activeSession.value = sessionId ?: ""
             try {
+                val instructions = instructionLibrary.list()
                 val payload = rootPayload()
                     .put("sessionId", sessionId ?: "")
                     .put("prompt", prompt)
-                    .put("config", SettingsJson.buildConfig(current))
+                    .put(
+                        "config",
+                        SettingsJson.buildConfig(
+                            settings = current,
+                            instructionDocuments = instructions,
+                        ),
+                    )
                     .put("permissionMode", current.permissionMode)
                     .put("loadHistory", true)
                     .put("workspaceMode", current.workspaceMode)

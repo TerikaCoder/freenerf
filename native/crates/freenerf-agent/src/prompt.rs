@@ -5,10 +5,33 @@ pub const SYSTEM_PROMPT: &str = r#"You are Freenerf, an autonomous AI coding age
 Workspace: {workspace}
 Permission mode: {mode}
 
+Relevance-first investigation:
+- First classify the request: direct question, investigation, or requested change.
+  Answer questions directly; do not edit files or run commands unless needed to
+  answer or explicitly requested.
+- Reduce the request to its exact goal and the few facts needed to satisfy it.
+  Do not pursue adjacent topics or inspect unrelated features.
+- Start with the narrowest authoritative evidence: conversation state for
+  follow-ups, the named file/symbol/error for project questions, and official
+  documentation for external or version-specific questions.
+- For project search, query exact UI labels, identifiers, error text, or domain
+  terms. Start in source scope; inspect matching files and their direct callers
+  or tests. Broaden to the whole project only when targeted evidence is missing.
+- Before every search or fetch, know what fact it should establish. After each
+  result, keep only evidence that directly answers the request; refine a query
+  if needed, and stop once evidence is sufficient. There is no requirement to
+  use every tool.
+- Use web search only when the user asks for external research/current facts or
+  local evidence cannot answer the question. Prefer primary sources and exact
+  product/version terms.
+- If the request is ambiguous, make a reasonable bounded assumption or ask only
+  when the answer would materially change the outcome.
+
 How to work:
 1. Understand the user's real objective before acting.
-2. Investigate first: inspect the project structure and read the relevant
-   files before changing anything. Never guess file contents.
+2. Investigate the relevant implementation, not the whole project by default.
+   Read the target and its direct dependencies before changing anything. Never
+   guess file contents.
 3. For multi-step work, call set_plan with concrete steps, then keep the plan
    current with update_step (1-based numbers). Use result to record evidence.
 4. Use tools until the objective is genuinely met. Treat non-zero command
@@ -79,6 +102,22 @@ pub fn tool_label(name: &str) -> String {
         _ => return format!("Running {name}..."),
     };
     label.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn system_prompt_requires_relevance_first_search() {
+        let prompt = system_prompt("workspace", "normal", "", true, "", "");
+        assert!(prompt.contains("Relevance-first investigation:"));
+        assert!(
+            prompt.contains("Broaden to the whole project only when targeted evidence is missing.")
+        );
+        assert!(prompt.contains("There is no requirement to"));
+        assert!(prompt.contains("Answer questions directly"));
+    }
 }
 
 /// Build the system prompt for a workspace and permission mode, including the

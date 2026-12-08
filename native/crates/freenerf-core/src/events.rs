@@ -12,6 +12,9 @@ pub enum AgentEvent {
     AssistantMessageStarted {
         message_id: String,
     },
+    AssistantMessageReset {
+        message_id: String,
+    },
     AssistantToken {
         message_id: String,
         text: String,
@@ -77,6 +80,9 @@ pub enum AgentEvent {
     AgentStatusChanged {
         status: String,
         busy: bool,
+    },
+    SessionTitleChanged {
+        title: String,
     },
     UsageUpdated {
         input_tokens: u64,

@@ -76,6 +76,8 @@ import dev.freenerf.app.update.AppRelease
 import dev.freenerf.app.update.UpdateManager
 import dev.freenerf.app.ui.components.FileBrowserDialog
 import dev.freenerf.app.ui.theme.AppLayout
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -113,10 +115,48 @@ fun RootScreen(container: AppContainer, updateManager: UpdateManager) {
     val chatState by chat.state.collectAsStateWithLifecycle()
     val updateState by updateManager.state.collectAsStateWithLifecycle()
     val internetAvailable by container.internetConnectivity.isOnline.collectAsStateWithLifecycle()
+    val providerUnavailable by container.providerUnavailable.collectAsStateWithLifecycle()
+    var providerRecovered by rememberSaveable { mutableStateOf(false) }
+    var providerOutageSeen by rememberSaveable { mutableStateOf(false) }
     val pending by container.permissions.current.collectAsStateWithLifecycle()
     val stateHolder = rememberSaveableStateHolder()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(providerUnavailable) {
+        if (providerUnavailable) {
+            providerOutageSeen = true
+            providerRecovered = false
+        } else if (providerOutageSeen) {
+            providerOutageSeen = false
+            providerRecovered = true
+        }
+    }
+
+    LaunchedEffect(providerRecovered) {
+        if (providerRecovered) {
+            delay(5_000)
+            providerRecovered = false
+        }
+    }
+
+    LaunchedEffect(providerUnavailable, internetAvailable, settings.provider) {
+        if (!providerUnavailable) return@LaunchedEffect
+        while (true) {
+            delay(60_000)
+            if (!internetAvailable) continue
+            try {
+                container.testProviderEndpoint(settings.provider)
+                container.markProviderResponding()
+                providerRecovered = true
+                break
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep the warning visible and retry on the next minute.
+            }
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val drawerNavigation = settings.drawerNavigation
@@ -187,6 +227,10 @@ fun RootScreen(container: AppContainer, updateManager: UpdateManager) {
                 topBar = {
                     if (!internetAvailable) {
                         OfflineBanner()
+                    } else if (providerUnavailable) {
+                        ProviderUnavailableBanner()
+                    } else if (providerRecovered) {
+                        ProviderRecoveredBanner()
                     }
                 },
                 bottomBar = {
@@ -687,6 +731,53 @@ private fun OfflineBanner() {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ProviderUnavailableBanner() {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(Icons.Filled.Warning, contentDescription = null)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("AI provider is not responding", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "The request will retry every 10 seconds. Provider status is checked every minute.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProviderRecoveredBanner() {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Text(
+            "AI provider is responding again",
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            style = MaterialTheme.typography.titleSmall,
+        )
     }
 }
 

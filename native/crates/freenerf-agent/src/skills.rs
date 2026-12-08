@@ -8,7 +8,7 @@ const SKILLS: &[(&str, &str, &str, &str)] = &[
     (
         "request-understanding",
         "Turn informal requests into an accurate, bounded outcome.",
-        "request, please, want, need, make it, improve, update, build, create, explain",
+        "request, please, want, need, make it, improve, update, build, create, explain, search, question, where, why, how, inspect, investigate, check, prompt",
         include_str!("../../../../src/freenerf/skills/request-understanding/SKILL.md"),
     ),
     (
@@ -81,5 +81,12 @@ mod tests {
     fn selects_image_skill_for_visual_requests() {
         let instructions = for_request("Create a logo");
         assert!(instructions.contains("## image-output:"));
+    }
+
+    #[test]
+    fn selects_relevance_guidance_for_location_questions() {
+        let instructions = for_request("Where is this setting stored?");
+        assert!(instructions.contains("## request-understanding:"));
+        assert!(instructions.contains("Search narrowly"));
     }
 }

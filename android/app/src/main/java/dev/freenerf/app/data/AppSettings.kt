@@ -65,6 +65,7 @@ data class AppSettings(
     val sshPassword: String = "",
     val sshKey: String = "",
     val sshPassphrase: String = "",
+    val sshTerminalCommands: Set<String> = DEFAULT_SSH_TERMINAL_COMMANDS,
 
     val apiKeys: Map<String, String> = emptyMap(),
 ) {
@@ -135,6 +136,12 @@ data class AppSettings(
         )
 
         val LAUNCHER_ICONS = THEME_ACCENTS
+
+        /** Supported SFTP terminal operations users can enable or hide. */
+        val SSH_TERMINAL_COMMANDS = listOf(
+            "pwd", "ls", "cd", "cat", "mkdir", "touch", "rm", "rmdir", "mv", "cp",
+        )
+        val DEFAULT_SSH_TERMINAL_COMMANDS = SSH_TERMINAL_COMMANDS.toSet()
 
         fun accentLabel(accent: String): String = when (accent) {
             "violet" -> "Violet"

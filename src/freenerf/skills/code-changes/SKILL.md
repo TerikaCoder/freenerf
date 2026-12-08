@@ -7,9 +7,15 @@ metadata:
 
 # Code changes
 
-- Inspect the relevant implementation and its direct callers before editing.
-- Reproduce or explain the failure using available evidence; do not guess at
-  file contents or APIs.
+- Identify the exact behavior the user wants changed and its evidence. Inspect
+  the relevant implementation and direct callers/tests, not unrelated modules.
+- For bugs, read the complete relevant error, reproduce when practical, trace
+  the failing value or call through the smallest relevant path, and identify a
+  root-cause hypothesis before editing. Compare a working path only if that
+  comparison can test the hypothesis.
+- Do not search broadly for vaguely related terms. Search exact symbols,
+  user-visible labels, error text, or domain terms; widen only if focused
+  evidence is incomplete.
 - Make the smallest change that satisfies the request and preserve surrounding
   behavior.
 - Add a focused regression test for behavior changed by the fix.

@@ -388,6 +388,60 @@ fn retries_retriable_provider_errors() {
 }
 
 #[test]
+fn generates_a_session_title_with_a_separate_ai_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let workspace = Arc::new(Workspace::open(dir.path(), true).unwrap());
+    workspace.ensure().unwrap();
+    let store = Arc::new(SessionStore::open(dir.path().join("sessions.db")).unwrap());
+    let session_id = store
+        .create("New session", dir.path().to_str().unwrap())
+        .unwrap();
+    let provider = ScriptedProvider::new(vec![
+        ProviderResponse {
+            content: Some("I will inspect the project structure.".into()),
+            ..Default::default()
+        },
+        ProviderResponse {
+            content: Some("\"Plan a Reliable Project Setup\"\n".into()),
+            ..Default::default()
+        },
+    ]);
+    let mut config = Config::default();
+    config.permission_mode = PermissionMode::Full;
+    let options = AgentOptions {
+        workspace,
+        session_id: session_id.clone(),
+        config,
+        sink: Arc::new(NullSink),
+        approval: Arc::new(freenerf_core::AllowAll),
+        cancel: Cancellation::new(),
+        session_store: Some(Arc::clone(&store)),
+        task_store: None,
+        image_api_key: None,
+        remote_workspace: None,
+    };
+    let mut agent = Agent::with_provider(options, Box::new(provider)).unwrap();
+
+    runtime()
+        .block_on(agent.chat("Set up the project reliably"))
+        .unwrap();
+
+    assert_eq!(
+        store.get(&session_id).unwrap().unwrap().title,
+        "Plan a Reliable Project Setup",
+    );
+}
+
+#[test]
+fn normalizes_ai_session_titles() {
+    assert_eq!(
+        normalize_session_title("Title:  \"Fix Provider Retry Handling\"\nextra notes"),
+        "Fix Provider Retry Handling",
+    );
+    assert_eq!(normalize_session_title(" \nextra"), "");
+}
+
+#[test]
 fn plain_text_tool_protocol_is_parsed_and_executed() {
     let (dir, mut agent) = agent(
         Box::new(

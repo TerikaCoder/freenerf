@@ -24,6 +24,13 @@ def test_skill_format_and_image_intent():
     assert "## image-output:" in selected
 
 
+def test_location_question_loads_narrow_search_guidance():
+    selected = active_skill_instructions("Where is this setting stored?")
+
+    assert "## request-understanding:" in selected
+    assert "Search narrowly" in selected
+
+
 @pytest.mark.skipif(shutil.which("git") is None, reason="git is unavailable")
 def test_workspace_diff_includes_tracked_and_untracked_changes(tmp_path):
     def git(*args):

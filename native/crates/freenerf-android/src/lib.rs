@@ -192,16 +192,6 @@ fn config_from(payload: &Value) -> Config {
     config
 }
 
-fn title_from(prompt: &str) -> String {
-    let collapsed = prompt.split_whitespace().collect::<Vec<_>>().join(" ");
-    let title: String = collapsed.chars().take(60).collect();
-    if title.is_empty() {
-        "New session".into()
-    } else {
-        title
-    }
-}
-
 // ----------------------------------------------------------------------
 // Dispatcher
 // ----------------------------------------------------------------------
@@ -442,12 +432,12 @@ fn dispatch(method: &str, payload_text: &str) -> String {
 
             let mut session_id = field(&payload, "sessionId").to_string();
             if session_id.trim().is_empty() {
-                match store.create(&title_from(&prompt), field(&payload, "root")) {
+                match store.create("New session", field(&payload, "root")) {
                     Ok(id) => session_id = id,
                     Err(error) => return fail(error.to_string()),
                 }
             } else if store.get(&session_id).ok().flatten().is_none() {
-                match store.create(&title_from(&prompt), field(&payload, "root")) {
+                match store.create("New session", field(&payload, "root")) {
                     Ok(id) => session_id = id,
                     Err(error) => return fail(error.to_string()),
                 }
